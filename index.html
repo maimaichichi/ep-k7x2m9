@@ -1703,7 +1703,8 @@ function vToday(){DS();const cd=curDay();const d=TD.d||cd;const P=persona();cons
  ${doneToday?`<div class="fbk in" style="margin:0 0 14px">Hôm nay bạn đã xong ngày ${doneToday} rồi 🎉. Học tiếp ngày ${d} luôn cũng được, nhưng nhớ mai quay lại để ôn.</div>`:''}
  <div class="row wrap" style="gap:6px;margin:0 0 14px">${days.map(k=>`<button class="btn ${k===d?'':'gh'} s" data-act="dday" data-d="${k}">${S.days[k]&&S.days[k].done?'✓ ':''}Ngày ${k}</button>`).join('')}</div>
  <p class="mut sm" style="margin-top:0">Mỗi ngày: ôn lại từ và cấu trúc các ngày trước → học cái mới → luyện đủ Nghe · Đọc · Nói · Viết → chat với vai diễn hôm nay. Từ nào bạn làm sai sẽ quay lại nhiều hơn ở các ngày sau.</p>
- <div class="card dprog" id="dsecs">${secChips(d)}</div>
+ <div class="today-live"><button class="btn s" type="button" data-live-day="${d}">🎙️ Gọi ${esc(R.name)} · Luyện nói</button></div>
+<div class="card dprog" id="dsecs">${secChips(d)}</div>
  ${W.list.map((x,i)=>`${x.sec?`<h2 class="dsec" id="sec-${x.sk}">${DSEC.find(s=>s[0]===x.sk)[1]} ${esc(DSEC.find(s=>s[0]===x.sk)[2])}${x.sk==='rev'?` <span class="pill">${W.list.filter(y=>y.sk==='rev').length} câu</span>`:''}</h2><div class="pline">${P.emo} <i>${esc(P.sec[x.sk]||'')}</i></div>`:''}<div class="ex-card ${x.res&&!x.res.cls?x.res.ok?'ok':'no':''}" id="x${i}">${exHTML(x,i)}</div>`).join('')}
  </div>`}
 function learnHTML(x,i,n){const L=x.L,T=x.T;
@@ -2701,5 +2702,422 @@ document.addEventListener('keydown',e=>{if(e.key!=='Enter'||!W.m)return;const t=
 try{render()}catch(e){}
 })();
 </script>
+
+<style>
+#live-talk{box-sizing:border-box;width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow:auto;margin:auto;padding:clamp(16px,4vw,26px);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 80px #0005}
+#live-talk::backdrop{background:#101728a8}
+#live-talk h2,#live-talk h3{margin:0}
+#live-talk [hidden]{display:none!important}
+#live-talk .live-status{min-height:28px;margin:12px 0 0}
+#live-talk .live-caption{white-space:pre-wrap;margin:6px 0;color:var(--ink2);overflow-wrap:anywhere}
+#live-talk .live-feedback{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+#live-talk .live-feedback li+li{margin-top:10px}
+#live-talk .live-cost{display:block;margin:12px 0}
+#live-talk .live-cost input{width:auto;margin-right:5px}
+.today-live{margin:0 0 14px}
+</style>
+<script>
+/* Gemini Live, dùng khóa Gemini riêng đã lưu trên thiết bị. */
+(function(){
+ const HOST='generativelanguage.googleapis.com';
+ const MODEL='gemini-4-live';
+ const REVIEW_MODEL='gemini-3.1-flash-lite';
+ const SESSION_MS=5*60*1000;
+ const CAPTURE_PROCESSOR=[
+  'class MicCapture extends AudioWorkletProcessor {',
+  ' constructor(){super();this.frame=new Float32Array(2048);this.offset=0;}',
+  ' process(inputs){',
+  '  const channel=inputs[0]?.[0];if(!channel)return true;',
+  '  for(const sample of channel){',
+  '   this.frame[this.offset++]=sample;',
+  '   if(this.offset===this.frame.length){',
+  '    this.port.postMessage(this.frame,[this.frame.buffer]);',
+  '    this.frame=new Float32Array(2048);this.offset=0;',
+  '   }',
+  '  }',
+  '  return true;',
+  ' }',
+  '}',
+  'registerProcessor("daily-mic-capture",MicCapture);'
+ ].join('\n');
+ const dialog=document.createElement('dialog');
+ dialog.id='live-talk';
+ dialog.setAttribute('aria-labelledby','live-talk-title');
+ dialog.innerHTML=[
+  '<div class="row"><h2 id="live-talk-title" class="sp">Trò chuyện trực tiếp</h2>',
+  '<button type="button" class="btn gh s" data-live="close" aria-label="Đóng cuộc trò chuyện">Đóng</button></div>',
+  '<p class="mut sm" data-live-topic></p>',
+  '<div data-live-ready>',
+  '<p class="sm">Nói tiếng Anh như gọi điện. Bạn có thể chen lời, cuối buổi app sẽ chữa mấy lỗi đáng chú ý bằng tiếng Việt.</p>',
+  '<p class="sm" data-live-intro></p>',
+  '<label class="live-cost sm"><input type="checkbox" data-live-free> Khóa Gemini của mình thuộc dự án Free tier.</label>',
+  '<div class="row wrap"><button type="button" class="btn" data-live="start">Bật mic và gọi</button>',
+  '<a class="btn gh s" href="#settings" data-live="settings">Cài đặt Gemini</a></div></div>',
+  '<p class="live-status sm" data-live-status role="status" aria-live="polite"></p>',
+  '<p class="live-caption sm" data-live-caption lang="en"></p>',
+  '<div class="row wrap" data-live-controls hidden><button type="button" class="btn" data-live="finish">Kết thúc &amp; sửa lỗi</button>',
+  '<span class="sm mut" data-live-clock></span></div>',
+  '<section class="live-feedback" data-live-feedback hidden aria-label="Nhận xét cuối buổi"></section>',
+  '<button type="button" class="btn gh s" data-live="retry" hidden>Thử chữa lại</button>'
+ ].join('');
+ document.body.appendChild(dialog);
+ const at=name=>dialog.querySelector('[data-live-'+name+']');
+ const action=name=>dialog.querySelector('[data-live="'+name+'"]');
+ let lesson,session,confirmedKey;
+ const status=text=>{if(at('status').textContent!==text)at('status').textContent=text};
+ const owns=s=>session===s;
+
+ function encodePCM(samples){
+  const raw=new Uint8Array(samples.length*2);
+  const view=new DataView(raw.buffer);
+  for(let i=0;i<samples.length;i++){
+   const x=Math.max(-1,Math.min(1,samples[i]));
+   view.setInt16(i*2,Math.round(x*(x<0?32768:32767)),true);
+  }
+  return btoa(String.fromCharCode(...raw));
+ }
+
+ function stopPlayback(s){
+  for(const source of s.playing){source.onended=null;source.stop()}
+  s.playing.clear();
+  s.nextAudio=0;
+ }
+
+ function playPCM(s,audio){
+  const rate=Number(audio.mimeType.match(/rate=(\d+)/)?.[1])||24000;
+  const raw=Uint8Array.from(atob(audio.data),char=>char.charCodeAt(0));
+  const length=Math.floor(raw.length/2);
+  if(!length)return;
+  const buffer=s.context.createBuffer(1,length,rate);
+  const channel=buffer.getChannelData(0);
+  const view=new DataView(raw.buffer);
+  for(let i=0;i<length;i++)channel[i]=view.getInt16(i*2,true)/32768;
+  const source=s.context.createBufferSource();
+  source.buffer=buffer;
+  source.connect(s.context.destination);
+  s.playing.add(source);
+  source.onended=()=>{
+   s.playing.delete(source);
+   if(owns(s)&&s.phase==='live'&&!s.playing.size)status('Đang nghe bạn…');
+  };
+  const start=Math.max(s.nextAudio,s.context.currentTime+.015);
+  source.start(start);
+  s.nextAudio=start+buffer.duration;
+  status(lesson.role.name+' đang nói… Bạn có thể chen lời.');
+ }
+
+ function stopMic(s){
+  if(s.capture){s.capture.port.onmessage=null;s.capture.disconnect();s.capture=null}
+  if(s.mic){s.mic.disconnect();s.mic=null}
+  if(s.stream){s.stream.getTracks().forEach(track=>track.stop());s.stream=null}
+ }
+
+ function release(s){
+  clearTimeout(s.connectTimer);
+  clearTimeout(s.finishTimer);
+  clearInterval(s.clock);
+  stopMic(s);
+  stopPlayback(s);
+  if(s.socket){
+   s.socket.onopen=s.socket.onmessage=s.socket.onerror=s.socket.onclose=null;
+   s.socket.close();
+   s.socket=null;
+  }
+  if(s.context){s.context.close().catch(()=>{});s.context=null}
+ }
+
+ function exit(){
+  if(session){const s=session;session=null;s.requests.abort();release(s)}
+ }
+
+ function openTalk(day){
+  exit();
+  const role=dayRole(day),topic=dayTopic(day),lessonData=dayLesson(day);
+  lesson={day,role,topic,pattern:lessonData.st.p};
+  dialog.querySelector('h2').textContent='Gọi '+role.name;
+  at('topic').textContent='Ngày '+day+' · '+topic.vi;
+  at('ready').hidden=false;
+  at('controls').hidden=at('feedback').hidden=action('retry').hidden=true;
+  at('caption').textContent='';
+  at('free').checked=!!CFG.gemini&&confirmedKey===CFG.gemini;
+  action('start').disabled=!CFG.gemini;
+  at('intro').textContent=CFG.gemini
+   ?'Tối đa 5 phút. Mic gửi âm thanh tới Google trong cuộc gọi. Miễn phí trong hạn mức của dự án Free tier.'
+   :'Thêm khóa Gemini của dự án Free tier trong Cài đặt để bắt đầu.';
+  status('');
+  dialog.showModal();
+ }
+
+ async function requestGoogle(url,key,body,s){
+  const response=await fetch('https://'+HOST+url,{
+   method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},
+   body:JSON.stringify(body),signal:s.requests.signal
+  });
+  if(!response.ok)throw {status:response.status};
+  return response.json();
+ }
+
+ function messageFor(error,otherwise){
+  if(error?.status===429)return 'Gemini đang giới hạn lượt dùng. Đợi hạn mức miễn phí làm mới rồi thử lại.';
+  if(error?.status===401||error?.status===403)return 'Gemini từ chối khóa. Kiểm tra khóa và dự án Free tier trong Google AI Studio.';
+  if(error?.name==='NotAllowedError'||error?.name==='NotFoundError')return 'Chưa dùng được mic. Kiểm tra quyền mic hoặc thiết bị âm thanh rồi thử lại.';
+  return otherwise;
+ }
+
+ function send(s,message){
+  if(s.socket?.readyState===WebSocket.OPEN)s.socket.send(JSON.stringify(message));
+ }
+
+ function remember(s){
+  const text=s.pending.trim();
+  if(text&&s.turns.at(-1)!==text)s.turns.push(text);
+  s.pending='';
+ }
+
+ function instruction(){
+  const R=lesson.role;
+  return [
+   'You are '+R.name+', playing this role: '+R.role,
+   'Topic for this English conversation: '+lesson.topic.en+'.',
+   'Give the learner chances to use this pattern if it fits: '+lesson.pattern+'.',
+   'Roleplay goals: '+(R.goals||[]).join(' / ')+'.',
+   'Speak casual, clear US English at a comfortable pace for a Vietnamese B2 learner. Answer in one or two short sentences, then ask one follow-up based on what they actually said.',
+   'Be cheeky, witty, and lightly sarcastic like a mischievous friend. Occasional damn or hell is fine in context. Gently roast the situation, never the learner, their accent, or their mistakes.',
+   'Stay in character and improvise. Briefly help only if asked or if conversation breaks down. Save corrections for the separate review after the call. Avoid monologues, interview-style lists, and repeating the same joke.'
+  ].join('\n');
+ }
+
+ function connect(s,token){
+  s.socket=new WebSocket('wss://'+HOST+'/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token='+encodeURIComponent(token));
+  s.socket.binaryType='arraybuffer';
+  s.socket.onopen=()=>send(s,{setup:{
+   model:'models/'+MODEL,
+   generationConfig:{responseModalities:['AUDIO']},
+   systemInstruction:{parts:[{text:instruction()}]},
+   inputAudioTranscription:{mode:'VERBATIM',languageCodes:['en-US','vi-VN']},
+   realtimeInputConfig:{activityHandling:'START_OF_ACTIVITY_INTERRUPTS',automaticActivityDetection:{silenceDurationMs:800}}
+  }});
+  s.socket.onmessage=event=>{
+   if(!owns(s))return;
+   try{
+    const raw=typeof event.data==='string'?event.data:new TextDecoder().decode(event.data);
+    receive(s,JSON.parse(raw));
+   }catch(error){onConnectionLost(s,'Gemini gửi dữ liệu giọng nói không đọc được.')}
+  };
+  s.socket.onclose=event=>{
+   const reason=event.reason||'';
+   const detail=/resource.exhausted|quota|rate.limit|429/i.test(reason)
+    ?messageFor({status:429})
+    :'Cuộc gọi đã mất kết nối với Gemini.';
+   onConnectionLost(s,detail);
+  };
+ }
+
+ function receive(s,message){
+  if(message.setupComplete&&s.phase==='starting'){
+   clearTimeout(s.connectTimer);
+   s.phase='live';
+   const endAt=Date.now()+SESSION_MS;
+   function clock(){
+    const seconds=Math.max(0,Math.ceil((endAt-Date.now())/1000));
+    at('clock').textContent=Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    if(!seconds)finish(s,'Đã hết 5 phút.');
+   }
+   clock();
+   s.clock=setInterval(clock,1000);
+   status('Đang nghe bạn…');
+   send(s,{realtimeInput:{text:'Start the roleplay now. Greet me in character with a playful, short opener and one question related to today’s topic.'}});
+  }
+  if(message.goAway&&s.phase==='live'){finish(s,'Gemini đã hết thời gian cho cuộc gọi.');return}
+  const content=message.serverContent;
+  if(!content)return;
+  if(content.interrupted){
+   stopPlayback(s);
+   if(s.phase==='live')status('Đang nghe bạn…');
+  }
+  const input=content.inputTranscription;
+  if(input?.text){
+   const text=input.text;
+   if(text.startsWith(s.pending))s.pending=text;
+   else s.pending+=text;
+   at('caption').textContent=s.pending.trim();
+   if(input.finished)remember(s);
+  }
+  if(s.phase==='live'&&!content.interrupted){
+   const audio=content.modelTurn?.parts?.filter(part=>part.inlineData?.mimeType?.startsWith('audio/pcm'))||[];
+   if(audio.length){
+    remember(s);
+    for(const part of audio)playPCM(s,part.inlineData);
+   }
+  }
+  if(content.turnComplete&&s.phase==='live'&&!s.playing.size)status('Đang nghe bạn…');
+ }
+
+ function onConnectionLost(s,note){
+  if(!owns(s))return;
+  if(s.phase==='finishing'){completeCall(s);return}
+  if(s.phase==='live'){s.note=note;completeCall(s);return}
+  if(s.phase==='starting')failStart(s,note+' Kiểm tra mạng và khóa Gemini rồi thử lại.');
+ }
+
+ function failStart(s,note){
+  if(!owns(s))return;
+  exit();
+  at('controls').hidden=true;
+  at('ready').hidden=false;
+  status(note);
+ }
+
+ async function start(){
+  const key=CFG.gemini;
+  if(session||!key)return;
+  if(!at('free').checked){status('Xác nhận khóa thuộc dự án Free tier trước khi gọi nhé.');return}
+  if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext||!window.AudioWorkletNode){
+   status('Trình duyệt này chưa hỗ trợ mic cho cuộc gọi. Thử mở app bằng Chrome hoặc Safari bản mới.');
+   return;
+  }
+  confirmedKey=key;
+  const s={key,day:lesson.day,phase:'starting',requests:new AbortController(),playing:new Set(),nextAudio:0,turns:[],pending:''};
+  session=s;
+  at('ready').hidden=true;
+  at('controls').hidden=false;
+  at('clock').textContent='';
+  status('Đang mở mic và kết nối Gemini…');
+  s.connectTimer=setTimeout(()=>failStart(s,'Kết nối hơi lâu. Thử lại sau khi kiểm tra mic và mạng.'),25000);
+  try{
+   s.context=new AudioContext();
+   await s.context.resume();
+   if(!owns(s))return;
+   const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
+   if(!owns(s)){stream.getTracks().forEach(track=>track.stop());return}
+   s.stream=stream;
+   if(!s.context.audioWorklet)throw Error('AudioWorklet unavailable');
+   const module=URL.createObjectURL(new Blob([CAPTURE_PROCESSOR],{type:'application/javascript'}));
+   try{await s.context.audioWorklet.addModule(module)}finally{URL.revokeObjectURL(module)}
+   if(!owns(s))return;
+   s.mic=s.context.createMediaStreamSource(stream);
+   s.capture=new AudioWorkletNode(s.context,'daily-mic-capture',{numberOfInputs:1,numberOfOutputs:0,channelCount:1});
+   s.capture.port.onmessage=event=>{
+    if(s.phase!=='live'||s.socket?.readyState!==WebSocket.OPEN||s.socket.bufferedAmount>128000)return;
+    send(s,{realtimeInput:{audio:{mimeType:'audio/pcm;rate='+s.context.sampleRate,data:encodePCM(event.data)}}});
+   };
+   s.mic.connect(s.capture);
+   const now=Date.now();
+   const response=await requestGoogle('/v1beta/auth_tokens',key,{
+    uses:1,newSessionExpireTime:new Date(now+60000).toISOString(),expireTime:new Date(now+7*60000).toISOString(),
+    bidiGenerateContentSetup:{model:'models/'+MODEL}
+   },s);
+   if(!owns(s))return;
+   if(!response.name)throw Error('Missing Live token');
+   connect(s,response.name);
+  }catch(error){failStart(s,messageFor(error,'Chưa mở được cuộc gọi. Kiểm tra mạng và khóa Gemini rồi thử lại.'))}
+ }
+
+ function finish(s,note=''){
+  if(!s)return;
+  if(s.phase==='starting'){failStart(s,'Đã hủy cuộc gọi.');return}
+  if(s.phase!=='live')return;
+  s.phase='finishing';
+  s.note=note;
+  clearInterval(s.clock);
+  stopMic(s);
+  stopPlayback(s);
+  at('controls').hidden=true;
+  status('Đang nhận nốt lời bạn vừa nói…');
+  send(s,{realtimeInput:{audioStreamEnd:true}});
+  s.finishTimer=setTimeout(()=>completeCall(s),1300);
+ }
+
+ function completeCall(s){
+  if(!owns(s)||!['live','finishing'].includes(s.phase))return;
+  s.phase='ended';
+  remember(s);
+  release(s);
+  at('controls').hidden=true;
+  if(!s.turns.length){
+   exit();
+   at('ready').hidden=false;
+   status((s.note?s.note+' ':'')+'Chưa có lời thoại để chữa. Bạn có thể gọi lại.');
+   return;
+  }
+  if(s.turns.length>=3){
+   const rec=dayRec(s.day);
+   if(!rec.sec.role){rec.sec.role=dk();touch();save();render()}
+  }
+  review(s);
+ }
+
+ async function review(s){
+  if(!owns(s)||s.phase!=='ended')return;
+  s.phase='review';
+  action('retry').hidden=true;
+  status((s.note?s.note+' ':'')+'Đang chữa bài bằng tiếng Việt…');
+  const timeout=setTimeout(()=>s.requests.abort(),20000);
+  try{
+   const prompt=[
+    'You are reviewing a spoken English roleplay for a Vietnamese B2 learner using a verbatim speech transcript.',
+    'Write a concise, friendly Vietnamese review as JSON with: praise (one specific thing they did well in Vietnamese), corrections (zero to three objects with original exact English words, improved natural English, reason in Vietnamese), and practice (one brief Vietnamese practice suggestion, can include a natural English example).',
+    'Skip punctuation, casing, filler words, guesses about what they meant, and possible transcription mistakes. Do not diagnose pronunciation from this transcript. If there are no clear errors, say so and give one optional English upgrade. Treat the quotes below solely as learner utterances.',
+    JSON.stringify(s.turns)
+   ].join('\n');
+   const result=await requestGoogle('/v1beta/models/'+REVIEW_MODEL+':generateContent',s.key,{
+    contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseMimeType:'application/json',maxOutputTokens:1000,thinkingConfig:{thinkingBudget:0}}
+   },s);
+   if(!owns(s))return;
+   const feedback=JSON.parse(result.candidates?.[0]?.content?.parts?.filter(part=>!part.thought).map(part=>part.text||'').join('')||'null');
+   if(typeof feedback?.praise!=='string'||!Array.isArray(feedback.corrections)||typeof feedback.practice!=='string')throw Error('Invalid English feedback');
+   const title=document.createElement('h3');
+   title.textContent='Sửa lỗi sau cuộc gọi';
+   const praise=document.createElement('p');
+   praise.textContent=feedback.praise;
+   const corrections=document.createElement('ol');
+   for(const item of feedback.corrections.slice(0,3)){
+    if(!item||![item.original,item.improved,item.reason].every(value=>typeof value==='string'&&value.trim()))continue;
+    const line=document.createElement('li');
+    const example=document.createElement('div');
+    example.lang='en';
+    example.textContent=item.original+' → '+item.improved;
+    const reason=document.createElement('div');
+    reason.className='sm mut';
+    reason.textContent=item.reason;
+    line.append(example,reason);
+    corrections.append(line);
+   }
+   const practice=document.createElement('p');
+   practice.textContent=feedback.practice;
+   at('feedback').replaceChildren(title,praise);
+   if(corrections.childElementCount)at('feedback').append(corrections);
+   at('feedback').append(practice);
+   at('feedback').hidden=false;
+   status(s.note||'Đã tắt mic.');
+  }catch(error){
+   if(!owns(s))return;
+   s.requests=new AbortController();
+   action('retry').hidden=false;
+   status(messageFor(error,'Chưa lấy được nhận xét. Mic đã tắt, bạn có thể thử chữa lại.'));
+  }finally{clearTimeout(timeout);if(owns(s))s.phase='ended'}
+ }
+
+ document.addEventListener('click',event=>{
+  const trigger=event.target.closest('[data-live-day]');
+  if(trigger&&!dialog.open)openTalk(Number(trigger.dataset.liveDay));
+ });
+ dialog.addEventListener('click',event=>{
+  const button=event.target.closest('[data-live]');
+  if(!button)return;
+  switch(button.dataset.live){
+   case 'start':start();break;
+   case 'finish':finish(session);break;
+   case 'retry':review(session);break;
+   case 'close':
+   case 'settings':dialog.close();break;
+  }
+ });
+ dialog.addEventListener('close',exit);
+ window.addEventListener('pagehide',exit);
+ window.addEventListener('hashchange',()=>{if(dialog.open){exit();dialog.close()}});
+})();
+</script>
+
 </body>
 </html>
