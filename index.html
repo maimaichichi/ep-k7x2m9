@@ -2704,17 +2704,76 @@ try{render()}catch(e){}
 </script>
 
 <style>
-#live-talk{box-sizing:border-box;width:min(540px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow:auto;margin:auto;padding:clamp(16px,4vw,26px);color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 18px 80px #0005}
-#live-talk::backdrop{background:#101728a8}
-#live-talk h2,#live-talk h3{margin:0}
+#live-talk{
+ --live-bg:#11111c;--live-panel:#212130;--live-ink:#faf5ff;--live-dim:#b9adc6;--live-line:#ffffff22;--live-accent:#bfa8ff;--live-accent-rgb:191 168 255;
+ color:var(--live-ink);background:radial-gradient(ellipse at 50% 22%,rgb(var(--live-accent-rgb) / .17),transparent 57%),var(--live-bg);
+ box-sizing:border-box;position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;overflow:auto;
+ font-family:inherit;color-scheme:dark
+}
+#live-talk[data-character="r-villain"]{--live-bg:#180d16;--live-panel:#2a1823;--live-accent:#ff8a9d;--live-accent-rgb:255 138 157;--live-dim:#d4b4c1}
+#live-talk[data-character="r-witch"]{--live-bg:#16112a;--live-panel:#261d3d;--live-accent:#d0b1ff;--live-accent-rgb:208 177 255}
+#live-talk[data-character="r-swap"],#live-talk[data-character="r-robot"],#live-talk[data-character="r-elf"]{--live-accent:#8de5d7;--live-accent-rgb:141 229 215}
+#live-talk::backdrop{background:#0d0b15}
 #live-talk [hidden]{display:none!important}
-#live-talk .live-status{min-height:28px;margin:12px 0 0}
-#live-talk .live-caption{white-space:pre-wrap;margin:6px 0;color:var(--ink2);overflow-wrap:anywhere}
-#live-talk .live-feedback{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
-#live-talk .live-feedback li+li{margin-top:10px}
-#live-talk .live-cost{display:block;margin:12px 0}
-#live-talk .live-cost input{width:auto;margin-right:5px}
+#live-talk .live-shell{min-height:100%;max-width:960px;margin:auto;display:flex;flex-direction:column;padding:max(18px,env(safe-area-inset-top)) clamp(18px,5vw,56px) max(24px,env(safe-area-inset-bottom));box-sizing:border-box;gap:clamp(14px,3dvh,30px)}
+#live-talk .live-top{display:flex;align-items:center;justify-content:space-between;gap:12px;border-bottom:1px solid var(--live-line);padding:0 0 12px}
+#live-talk .live-topic{color:var(--live-dim);font-size:13px;font-weight:650;letter-spacing:.035em}
+#live-talk button,#live-talk .live-settings{font:inherit;line-height:1.25;color:var(--live-ink);cursor:pointer}
+#live-talk button:focus-visible,#live-talk a:focus-visible,#live-talk input:focus-visible{outline:2px solid var(--live-accent);outline-offset:4px}
+#live-talk .live-close{width:42px;height:42px;flex:0 0 auto;display:grid;place-items:center;background:#ffffff0a;border:1px solid var(--live-line);border-radius:50%;font-size:25px}
+#live-talk .live-main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center}
+#live-talk .live-stage{width:min(100%,clamp(180px,40dvh,360px));aspect-ratio:1;position:relative;border-radius:28px;padding:5px;background:linear-gradient(155deg,rgb(var(--live-accent-rgb) / .75),#ffffff13 50%,rgb(var(--live-accent-rgb) / .33));box-shadow:0 16px 60px #0005}
+#live-talk .live-portrait{display:grid;place-items:center;width:100%;height:100%;border-radius:23px;overflow:hidden;background-color:var(--live-panel);background-repeat:no-repeat;background-size:500% 500%;font-size:clamp(52px,13vw,100px)}
+#live-talk .live-portrait.has-image span{visibility:hidden}
+#live-talk[data-speaking="true"] .live-stage{box-shadow:0 0 0 4px rgb(var(--live-accent-rgb) / .2),0 12px 55px rgb(var(--live-accent-rgb) / .3)}
+#live-talk .live-name{font-size:clamp(26px,6vw,46px);line-height:1.08;letter-spacing:-.035em;margin:0;text-wrap:balance}
+#live-talk .live-subtitle{margin:0;color:var(--live-dim);font-size:14px}
+#live-talk .live-status{margin:0;min-height:22px;color:var(--live-accent);font-size:14px;font-weight:650}
+#live-talk .live-meter{height:30px;display:flex;align-items:center;justify-content:center;gap:4px}
+#live-talk .live-meter i{width:4px;height:26px;border-radius:8px;background:var(--live-accent);transform:scaleY(var(--level,.14));opacity:.87;transition:transform 85ms linear}
+#live-talk[data-muted="true"] .live-meter i{opacity:.31}
+#live-talk .live-caption{max-width:620px;width:100%;text-align:left;padding:12px 16px;background:#090913a8;border:1px solid var(--live-line);border-radius:15px;overflow-wrap:anywhere}
+#live-talk .live-caption b{color:var(--live-accent);font-size:12px}
+#live-talk .live-caption p{margin:2px 0 0;line-height:1.4}
+#live-talk .live-clock{color:var(--live-dim);font-size:13px;font-variant-numeric:tabular-nums}
+#live-talk .live-ready,#live-talk .live-controls{width:min(100%,570px);align-self:center;text-align:center}
+#live-talk .live-ready{color:var(--live-dim);font-size:13px}
+#live-talk .live-ready p{margin:0 0 5px}
+#live-talk .live-cost{display:flex;align-items:center;justify-content:center;gap:8px;margin:10px 0}
+#live-talk .live-cost input{width:auto;margin:0;accent-color:var(--live-accent)}
+#live-talk .live-actions{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
+#live-talk .live-action,#live-talk .live-settings{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:46px;padding:10px 15px;border:1px solid var(--live-line);border-radius:14px;background:var(--live-panel);font-size:14px;font-weight:750;text-decoration:none}
+#live-talk .live-action:hover:not(:disabled),#live-talk .live-settings:hover{border-color:var(--live-accent)}
+#live-talk .live-action[aria-pressed="true"]{border-color:var(--live-accent);color:var(--live-accent)}
+#live-talk .live-action:disabled{opacity:.48;cursor:default}
+#live-talk .live-start{background:var(--live-accent);border-color:transparent;color:#16101c}
+#live-talk .live-end{background:#9c2c46;border-color:#cf5870;color:#fff}
+#live-talk .live-mic-icon{font-size:16px}
+#live-talk .live-controls{display:grid;gap:10px}
+#live-talk .live-feedback{width:min(100%,680px);align-self:center;display:grid;gap:14px;margin:auto 0;color:var(--live-ink);overflow-wrap:anywhere}
+#live-talk .live-feedback h3,#live-talk .live-feedback p{margin:0}
+#live-talk .live-feedback h3{font-size:clamp(26px,6vw,40px);letter-spacing:-.035em}
+#live-talk .live-feedback>p{color:var(--live-dim);line-height:1.45}
+#live-talk .live-card{display:grid;gap:7px;padding:16px;border-radius:18px;background:var(--live-panel);border:1px solid var(--live-line);border-left:3px solid var(--live-accent)}
+#live-talk .live-card .live-original,#live-talk .live-card .live-reason{color:var(--live-dim);margin:0}
+#live-talk .live-original{font-size:14px}
+#live-talk .live-corrected{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--live-accent);font-weight:750;font-size:17px}
+#live-talk .live-corrected .live-action{flex:0 0 auto;min-height:40px;padding:7px 10px}
+#live-talk .live-caption,#live-talk .live-feedback,#live-talk .live-ready{line-height:1.45}
+#live-talk .live-retry{align-self:center}
+#live-talk[data-phase="feedback"] .live-stage{width:clamp(64px,14dvh,112px);border-radius:19px}
+#live-talk[data-phase="feedback"] .live-portrait{border-radius:14px;font-size:36px}
+#live-talk[data-phase="feedback"] .live-name{font-size:clamp(18px,4vw,23px)}
+#live-talk[data-phase="feedback"] .live-main{flex:0;gap:8px}
+#live-talk[data-phase="feedback"] .live-status{min-height:0}
 .today-live{margin:0 0 14px}
+@media (max-width:480px){
+ #live-talk .live-shell{gap:14px;padding-left:16px;padding-right:16px}
+ #live-talk .live-stage{width:min(100%,clamp(150px,34dvh,275px))}
+ #live-talk .live-action,#live-talk .live-settings{padding:9px 11px;font-size:13px}
+ #live-talk .live-main{gap:8px}
+}
+@media (prefers-reduced-motion:reduce){#live-talk .live-meter i{transition:none}}
 </style>
 <script>
 /* Gemini Live, dùng khóa Gemini riêng đã lưu trên thiết bị. */
@@ -2744,26 +2803,89 @@ try{render()}catch(e){}
  dialog.id='live-talk';
  dialog.setAttribute('aria-labelledby','live-talk-title');
  dialog.innerHTML=[
-  '<div class="row"><h2 id="live-talk-title" class="sp">Trò chuyện trực tiếp</h2>',
-  '<button type="button" class="btn gh s" data-live="close" aria-label="Đóng cuộc trò chuyện">Đóng</button></div>',
-  '<p class="mut sm" data-live-topic></p>',
-  '<div data-live-ready>',
-  '<p class="sm">Nói tiếng Anh như gọi điện. Bạn có thể chen lời, cuối buổi app sẽ chữa mấy lỗi đáng chú ý bằng tiếng Việt.</p>',
-  '<p class="sm" data-live-intro></p>',
-  '<label class="live-cost sm"><input type="checkbox" data-live-free> Khóa Gemini của mình thuộc dự án Free tier.</label>',
-  '<div class="row wrap"><button type="button" class="btn" data-live="start">Bật mic và gọi</button>',
-  '<a class="btn gh s" href="#settings" data-live="settings">Cài đặt Gemini</a></div></div>',
-  '<p class="live-status sm" data-live-status role="status" aria-live="polite"></p>',
-  '<p class="live-caption sm" data-live-caption lang="en"></p>',
-  '<div class="row wrap" data-live-controls hidden><button type="button" class="btn" data-live="finish">Kết thúc &amp; sửa lỗi</button>',
-  '<span class="sm mut" data-live-clock></span></div>',
+  '<div class="live-shell">',
+  '<header class="live-top"><span class="live-topic" data-live-topic></span>',
+  '<button type="button" class="live-close" data-live="close" aria-label="Đóng cuộc trò chuyện">×</button></header>',
+  '<div class="live-main">',
+  '<div class="live-stage" aria-hidden="true"><div class="live-portrait" data-live-portrait><span></span></div></div>',
+  '<h2 id="live-talk-title" class="live-name"></h2>',
+  '<p class="live-subtitle" data-live-subtitle></p>',
+  '<p class="live-status" data-live-status role="status" aria-live="polite"></p>',
+  '<div class="live-meter" data-live-meter aria-hidden="true" hidden>'+ '<i></i>'.repeat(21)+'</div>',
+  '<div class="live-caption" data-live-caption hidden><b data-live-caption-who></b><p data-live-caption-text lang="en"></p></div>',
+  '</div>',
+  '<div class="live-ready" data-live-ready>',
+  '<p data-live-intro></p>',
+  '<label class="live-cost"><input type="checkbox" data-live-free> Khóa Gemini của mình thuộc dự án Free tier.</label>',
+  '<div class="live-actions"><button type="button" class="live-action live-start" data-live="start">Bật mic và gọi</button>',
+  '<a class="live-settings" href="#settings" data-live="settings">Cài đặt Gemini</a></div></div>',
+  '<div class="live-controls" data-live-controls hidden>',
+  '<span class="live-clock" data-live-clock></span>',
+  '<div class="live-actions"><button type="button" class="live-action" data-live="mute" aria-pressed="false">Tắt mic</button>',
+  '<button type="button" class="live-action" data-live="captions" aria-pressed="true">CC · Phụ đề</button>',
+  '<button type="button" class="live-action live-end" data-live="finish">Kết thúc &amp; sửa lỗi</button></div></div>',
   '<section class="live-feedback" data-live-feedback hidden aria-label="Nhận xét cuối buổi"></section>',
-  '<button type="button" class="btn gh s" data-live="retry" hidden>Thử chữa lại</button>'
+  '<button type="button" class="live-action live-retry" data-live="retry" hidden>Thử chữa lại</button>',
+  '</div>'
  ].join('');
  document.body.appendChild(dialog);
  const at=name=>dialog.querySelector('[data-live-'+name+']');
  const action=name=>dialog.querySelector('[data-live="'+name+'"]');
- let lesson,session,confirmedKey;
+ const PORTRAIT_ROLES=['r-boss','r-imouto','r-wibu','r-genz','r-butler','r-pirate','r-chef','r-cat','r-villain','r-grandma','r-coach','r-detective','r-robot','r-drama','r-chaebol','r-wizard','r-wuxia','r-machme','r-tra','r-ex','r-witch','r-swap','r-elf'];
+ const meter=[...at('meter').children];
+ let lesson,session,confirmedKey,portraitLoaded;
+ let captions=true;
+ const portraitSource=new URL('live-character-portraits.png',document.baseURI).href;
+ function setPortrait(role){
+  const portrait=at('portrait');
+  const index=PORTRAIT_ROLES.indexOf(role.id);
+  portrait.querySelector('span').textContent=role.emo;
+  portrait.classList.remove('has-image');
+  portrait.style.backgroundImage='';
+  if(index<0)return;
+  const show=()=>{
+   if(lesson?.role.id!==role.id)return;
+   portrait.style.backgroundImage='url('+JSON.stringify(portraitSource)+')';
+   portrait.style.backgroundPosition=(index%5)*25+'% '+Math.floor(index/5)*25+'%';
+   portrait.classList.add('has-image');
+  };
+  if(portraitLoaded){show();return}
+  const image=new Image();
+  image.onload=()=>{portraitLoaded=true;show()};
+  image.src=portraitSource;
+ }
+ function showCaption(s,who,text){
+  if(text.trim())s.caption={who,text:text.trim()};
+  const caption=s.caption;
+  at('caption').hidden=!captions||!caption||!['live','finishing'].includes(s.phase);
+  if(!caption)return;
+  at('caption-who').textContent=caption.who;
+  at('caption-text').textContent=caption.text.length>245?'… '+caption.text.slice(-245).replace(/^\S+\s/,''):caption.text;
+ }
+ function wave(samples){
+  meter.forEach((bar,index)=>{
+   const begin=Math.floor(index*samples.length/meter.length);
+   const end=Math.floor((index+1)*samples.length/meter.length);
+   let energy=0;
+   for(let i=begin;i<end;i++)energy+=samples[i]*samples[i];
+   const level=end>begin?Math.sqrt(energy/(end-begin)):0;
+   bar.style.setProperty('--level',(.14+Math.min(.86,level*5)).toFixed(2));
+  });
+ }
+ function clearWave(){for(const bar of meter)bar.style.removeProperty('--level')}
+ function listening(s){status(s.muted?'Mic đang tắt':'Đang nghe bạn…')}
+ function toggleMic(){
+  const s=session;
+  if(s?.phase!=='live')return;
+  s.muted=!s.muted;
+  for(const track of s.stream.getAudioTracks())track.enabled=!s.muted;
+  dialog.dataset.muted=String(s.muted);
+  const button=action('mute');
+  button.setAttribute('aria-pressed',String(s.muted));
+  button.textContent=s.muted?'Bật lại mic':'Tắt mic';
+  if(s.muted){send(s,{realtimeInput:{audioStreamEnd:true}});clearWave()}
+  if(!s.playing.size)listening(s);
+ }
  const status=text=>{if(at('status').textContent!==text)at('status').textContent=text};
  const owns=s=>session===s;
 
@@ -2781,6 +2903,7 @@ try{render()}catch(e){}
   for(const source of s.playing){source.onended=null;source.stop()}
   s.playing.clear();
   s.nextAudio=0;
+  dialog.dataset.speaking='false';
  }
 
  function playPCM(s,audio){
@@ -2798,15 +2921,17 @@ try{render()}catch(e){}
   s.playing.add(source);
   source.onended=()=>{
    s.playing.delete(source);
-   if(owns(s)&&s.phase==='live'&&!s.playing.size)status('Đang nghe bạn…');
+   if(owns(s)&&!s.playing.size){dialog.dataset.speaking='false';if(s.phase==='live')listening(s)}
   };
   const start=Math.max(s.nextAudio,s.context.currentTime+.015);
   source.start(start);
   s.nextAudio=start+buffer.duration;
-  status(lesson.role.name+' đang nói… Bạn có thể chen lời.');
+  dialog.dataset.speaking='true';
+  status((lesson.role.who||lesson.role.name).split(' · ')[0]+' đang nói…');
  }
 
  function stopMic(s){
+  clearWave();
   if(s.capture){s.capture.port.onmessage=null;s.capture.disconnect();s.capture=null}
   if(s.mic){s.mic.disconnect();s.mic=null}
   if(s.stream){s.stream.getTracks().forEach(track=>track.stop());s.stream=null}
@@ -2828,17 +2953,27 @@ try{render()}catch(e){}
 
  function exit(){
   if(session){const s=session;session=null;s.requests.abort();release(s)}
+  if('speechSynthesis' in window)speechSynthesis.cancel();
  }
 
  function openTalk(day){
   exit();
   const role=dayRole(day),topic=dayTopic(day),lessonData=dayLesson(day);
   lesson={day,role,topic,pattern:lessonData.st.p};
-  dialog.querySelector('h2').textContent='Gọi '+role.name;
+  dialog.dataset.phase='ready';
+  dialog.dataset.character=role.id;
+  dialog.dataset.muted=dialog.dataset.speaking='false';
+  dialog.querySelector('h2').textContent=(role.who||role.name).split(' · ')[0];
+  at('subtitle').textContent=role.name;
   at('topic').textContent='Ngày '+day+' · '+topic.vi;
+  setPortrait(role);
   at('ready').hidden=false;
-  at('controls').hidden=at('feedback').hidden=action('retry').hidden=true;
-  at('caption').textContent='';
+  at('controls').hidden=at('meter').hidden=at('caption').hidden=at('feedback').hidden=action('retry').hidden=true;
+  at('caption-text').textContent='';
+  action('captions').setAttribute('aria-pressed',String(captions));
+  action('mute').setAttribute('aria-pressed','false');
+  action('mute').textContent='Tắt mic';
+  action('mute').disabled=true;
   at('free').checked=!!CFG.gemini&&confirmedKey===CFG.gemini;
   action('start').disabled=!CFG.gemini;
   at('intro').textContent=CFG.gemini
@@ -2895,6 +3030,7 @@ try{render()}catch(e){}
    generationConfig:{responseModalities:['AUDIO']},
    systemInstruction:{parts:[{text:instruction()}]},
    inputAudioTranscription:{mode:'VERBATIM',languageCodes:['en-US','vi-VN']},
+   outputAudioTranscription:{},
    realtimeInputConfig:{activityHandling:'START_OF_ACTIVITY_INTERRUPTS',automaticActivityDetection:{silenceDurationMs:800}}
   }});
   s.socket.onmessage=event=>{
@@ -2917,6 +3053,9 @@ try{render()}catch(e){}
   if(message.setupComplete&&s.phase==='starting'){
    clearTimeout(s.connectTimer);
    s.phase='live';
+   dialog.dataset.phase='live';
+   at('meter').hidden=false;
+   action('mute').disabled=false;
    const endAt=Date.now()+SESSION_MS;
    function clock(){
     const seconds=Math.max(0,Math.ceil((endAt-Date.now())/1000));
@@ -2925,7 +3064,7 @@ try{render()}catch(e){}
    }
    clock();
    s.clock=setInterval(clock,1000);
-   status('Đang nghe bạn…');
+   listening(s);
    send(s,{realtimeInput:{text:'Start the roleplay now. Greet me in character with a playful, short opener and one question related to today’s topic.'}});
   }
   if(message.goAway&&s.phase==='live'){finish(s,'Gemini đã hết thời gian cho cuộc gọi.');return}
@@ -2933,15 +3072,21 @@ try{render()}catch(e){}
   if(!content)return;
   if(content.interrupted){
    stopPlayback(s);
-   if(s.phase==='live')status('Đang nghe bạn…');
+   s.aiCaption='';
+   if(s.phase==='live')listening(s);
   }
   const input=content.inputTranscription;
   if(input?.text){
    const text=input.text;
    if(text.startsWith(s.pending))s.pending=text;
    else s.pending+=text;
-   at('caption').textContent=s.pending.trim();
+   showCaption(s,'Bạn',s.pending);
    if(input.finished)remember(s);
+  }
+  if(content.outputTranscription?.text&&s.phase==='live'&&!content.interrupted){
+   const text=content.outputTranscription.text;
+   s.aiCaption=text.startsWith(s.aiCaption)?text:s.aiCaption+text;
+   showCaption(s,dialog.querySelector('h2').textContent,s.aiCaption);
   }
   if(s.phase==='live'&&!content.interrupted){
    const audio=content.modelTurn?.parts?.filter(part=>part.inlineData?.mimeType?.startsWith('audio/pcm'))||[];
@@ -2950,7 +3095,7 @@ try{render()}catch(e){}
     for(const part of audio)playPCM(s,part.inlineData);
    }
   }
-  if(content.turnComplete&&s.phase==='live'&&!s.playing.size)status('Đang nghe bạn…');
+  if(content.turnComplete){s.aiCaption='';if(s.phase==='live'&&!s.playing.size)listening(s)}
  }
 
  function onConnectionLost(s,note){
@@ -2963,7 +3108,8 @@ try{render()}catch(e){}
  function failStart(s,note){
   if(!owns(s))return;
   exit();
-  at('controls').hidden=true;
+  dialog.dataset.phase='ready';
+  at('controls').hidden=at('meter').hidden=at('caption').hidden=true;
   at('ready').hidden=false;
   status(note);
  }
@@ -2977,13 +3123,13 @@ try{render()}catch(e){}
    return;
   }
   confirmedKey=key;
-  const s={key,day:lesson.day,phase:'starting',requests:new AbortController(),playing:new Set(),nextAudio:0,turns:[],pending:''};
+  const s={key,day:lesson.day,phase:'starting',requests:new AbortController(),playing:new Set(),nextAudio:0,turns:[],pending:'',aiCaption:'',muted:false};
   session=s;
   at('ready').hidden=true;
   at('controls').hidden=false;
   at('clock').textContent='';
-  status('Đang mở mic và kết nối Gemini…');
-  s.connectTimer=setTimeout(()=>failStart(s,'Kết nối hơi lâu. Thử lại sau khi kiểm tra mic và mạng.'),25000);
+  dialog.dataset.phase='starting';
+  status('Đang mở mic. Bấm cho phép nếu Chrome hỏi.');
   try{
    s.context=new AudioContext();
    await s.context.resume();
@@ -2991,6 +3137,8 @@ try{render()}catch(e){}
    const stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true}});
    if(!owns(s)){stream.getTracks().forEach(track=>track.stop());return}
    s.stream=stream;
+   status('Đang kết nối với nhân vật…');
+   s.connectTimer=setTimeout(()=>failStart(s,'Kết nối hơi lâu. Kiểm tra mạng rồi thử lại.'),25000);
    if(!s.context.audioWorklet)throw Error('AudioWorklet unavailable');
    const module=URL.createObjectURL(new Blob([CAPTURE_PROCESSOR],{type:'application/javascript'}));
    try{await s.context.audioWorklet.addModule(module)}finally{URL.revokeObjectURL(module)}
@@ -2998,7 +3146,9 @@ try{render()}catch(e){}
    s.mic=s.context.createMediaStreamSource(stream);
    s.capture=new AudioWorkletNode(s.context,'daily-mic-capture',{numberOfInputs:1,numberOfOutputs:0,channelCount:1});
    s.capture.port.onmessage=event=>{
-    if(s.phase!=='live'||s.socket?.readyState!==WebSocket.OPEN||s.socket.bufferedAmount>128000)return;
+    if(s.phase!=='live'||s.muted)return;
+    wave(event.data);
+    if(s.socket?.readyState!==WebSocket.OPEN||s.socket.bufferedAmount>128000)return;
     send(s,{realtimeInput:{audio:{mimeType:'audio/pcm;rate='+s.context.sampleRate,data:encodePCM(event.data)}}});
    };
    s.mic.connect(s.capture);
@@ -3022,7 +3172,7 @@ try{render()}catch(e){}
   clearInterval(s.clock);
   stopMic(s);
   stopPlayback(s);
-  at('controls').hidden=true;
+  at('controls').hidden=at('meter').hidden=true;
   status('Đang nhận nốt lời bạn vừa nói…');
   send(s,{realtimeInput:{audioStreamEnd:true}});
   s.finishTimer=setTimeout(()=>completeCall(s),1300);
@@ -3033,7 +3183,8 @@ try{render()}catch(e){}
   s.phase='ended';
   remember(s);
   release(s);
-  at('controls').hidden=true;
+  at('controls').hidden=at('meter').hidden=at('caption').hidden=true;
+  dialog.dataset.phase=s.turns.length?'feedback':'ready';
   if(!s.turns.length){
    exit();
    at('ready').hidden=false;
@@ -3070,24 +3221,36 @@ try{render()}catch(e){}
    title.textContent='Sửa lỗi sau cuộc gọi';
    const praise=document.createElement('p');
    praise.textContent=feedback.praise;
-   const corrections=document.createElement('ol');
+   const feedbackPanel=at('feedback');
+   feedbackPanel.replaceChildren(title,praise);
    for(const item of feedback.corrections.slice(0,3)){
     if(!item||![item.original,item.improved,item.reason].every(value=>typeof value==='string'&&value.trim()))continue;
-    const line=document.createElement('li');
-    const example=document.createElement('div');
-    example.lang='en';
-    example.textContent=item.original+' → '+item.improved;
-    const reason=document.createElement('div');
-    reason.className='sm mut';
+    const card=document.createElement('article');
+    card.className='live-card';
+    const original=document.createElement('p');
+    original.className='live-original';
+    original.textContent='Bạn nói: '+item.original;
+    const improved=document.createElement('div');
+    improved.className='live-corrected';
+    const sentence=document.createElement('span');
+    sentence.lang='en';
+    sentence.textContent=item.improved;
+    const hear=document.createElement('button');
+    hear.type='button';
+    hear.className='live-action';
+    hear.textContent='♪ Nghe';
+    hear.setAttribute('aria-label','Nghe câu đúng: '+item.improved);
+    hear.addEventListener('click',()=>say(item.improved,.9,hear));
+    improved.append(sentence,hear);
+    const reason=document.createElement('p');
+    reason.className='live-reason';
     reason.textContent=item.reason;
-    line.append(example,reason);
-    corrections.append(line);
+    card.append(original,improved,reason);
+    feedbackPanel.append(card);
    }
    const practice=document.createElement('p');
    practice.textContent=feedback.practice;
-   at('feedback').replaceChildren(title,praise);
-   if(corrections.childElementCount)at('feedback').append(corrections);
-   at('feedback').append(practice);
+   feedbackPanel.append(practice);
    at('feedback').hidden=false;
    status(s.note||'Đã tắt mic.');
   }catch(error){
@@ -3108,6 +3271,12 @@ try{render()}catch(e){}
   switch(button.dataset.live){
    case 'start':start();break;
    case 'finish':finish(session);break;
+   case 'mute':toggleMic();break;
+   case 'captions':
+    captions=!captions;
+    button.setAttribute('aria-pressed',String(captions));
+    if(session)showCaption(session,'','');
+    break;
    case 'retry':review(session);break;
    case 'close':
    case 'settings':dialog.close();break;
