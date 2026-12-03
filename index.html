@@ -784,8 +784,12 @@ const ITEM=id=>ITEMS.find(i=>i.id===id);
 const WEEKS=[[0,1],[2,3],[4,5],[6,7]];
 /* ===== state ===== */
 const DEF={done:{},v:{},log:{},mist:[],start:dk(),t:0,score:{},saved:[],myq:[],qfav:{}};
-let S=JSON.parse(JSON.stringify(DEF));let ref=null,saveTm=null;const caps={sample:null,tts:null,dict:null};
-function save(){S.t=Date.now();try{localStorage.setItem('epw',JSON.stringify(S))}catch(e){}clearTimeout(saveTm);saveTm=setTimeout(()=>{if(ref){try{Promise.resolve(ref.set({json:JSON.stringify(S)})).catch(()=>{})}catch(e){}}},1200)}
+let S=JSON.parse(JSON.stringify(DEF));let saveTm=null;const caps={sample:null,tts:null,dict:null};
+function storeProgress(){try{localStorage.setItem('epw',JSON.stringify(S))}catch(e){}}
+function save(){
+ S.t=Math.max(Date.now(),(S.t||0)+1);storeProgress();clearTimeout(saveTm);
+ saveTm=setTimeout(()=>syncProgress().catch(()=>{}),1200);
+}
 const touch=()=>{S.log[dk()]=1};
 function streak(){let n=0;const d=new Date();if(!S.log[dk(d)])d.setDate(d.getDate()-1);while(S.log[dk(d)]){n++;d.setDate(d.getDate()-1)}return n}
 const due=()=>Object.keys(S.v).filter(w=>WORD[w]&&S.v[w].due<=dk());
@@ -1099,9 +1103,10 @@ document.addEventListener('keydown',e=>{if(e.target.id==='cin'&&e.key==='Enter'&
 const CFGK='epw_cfg';let CFG={gemini:'',gmodel:'gemini-3.5-flash',groq:'',qmodel:'',sbUrl:'',sbKey:'',code:''};
 try{Object.assign(CFG,JSON.parse(localStorage.getItem(CFGK)||'{}'))}catch(e){}
 const BAKED={sbUrl:'https://qjiwfwbhmoyuiqgvubrq.supabase.co',sbKey:'sb_publishable_U5nRaZwatYPpxSvqJ46Wrg_K83fWxxr',code:'v5spt48jhrgc'};
-let __MIG=false;if(CFG.code!==BAKED.code){__MIG=!!CFG.code||true;Object.assign(CFG,BAKED);try{localStorage.setItem(CFGK,JSON.stringify(CFG))}catch(e){}}
+if(!CFG.sbUrl&&!CFG.sbKey&&!CFG.code)Object.assign(CFG,BAKED);
 const isO_=v=>v&&typeof v==='object'&&!Array.isArray(v);
-function mg(a,b){if(Array.isArray(a)&&Array.isArray(b)){const seen=new Set(),o=[];[...b,...a].forEach(x=>{const k=JSON.stringify(x);if(!seen.has(k)){seen.add(k);o.push(x)}});return o}
+const progressJSON=value=>JSON.stringify(value,(_,v)=>isO_(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+function mg(a,b){if(Array.isArray(a)&&Array.isArray(b)){const seen=new Set(),o=[];[...b,...a].forEach(x=>{const k=progressJSON(x);if(!seen.has(k)){seen.add(k);o.push(x)}});return o}
  if(isO_(a)&&isO_(b)){const o=Object.assign({},a);Object.keys(b).forEach(k=>{o[k]=k in a?mg(a[k],b[k]):b[k]});return o}return b===undefined?a:b}
 const saveCfg=()=>{try{localStorage.setItem(CFGK,JSON.stringify(CFG))}catch(e){}};
 const cleanKey=v=>String(v||'').replace(/[\s"'“”‘’]/g,'');
@@ -1145,13 +1150,67 @@ function makeDict(){const SR=window.SpeechRecognition||window.webkitSpeechRecogn
 const sbH=()=>{const h={'apikey':CFG.sbKey,'Content-Type':'application/json'};if(!/^sb_/.test(CFG.sbKey))h.Authorization='Bearer '+CFG.sbKey;return h};
 const sbOn=()=>CFG.sbUrl&&CFG.sbKey&&CFG.code;
 let syncState='';const hhmm=()=>new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'});
-async function pull(){if(!sbOn())return;try{const r=await fetch(`${CFG.sbUrl.replace(/\/$/,'')}/rest/v1/progress?id=eq.${encodeURIComponent(CFG.code)}&select=data`,{headers:sbH()});if(!r.ok)throw await httpErr(r);const a=await r.json();
- if(a[0]&&a[0].data&&__MIG){__MIG=false;const rr=a[0].data;const nw=(rr.t||0)>(S.t||0);S=Object.assign(JSON.parse(JSON.stringify(DEF)),nw?mg(S,rr):mg(rr,S));save();if(!SES_busy())render()}
- if(a[0]&&a[0].data){const rS=a[0].data;const before=JSON.stringify(S),rem=JSON.stringify(rS);const nw=(rS.t||0)>(S.t||0);const M=Object.assign(JSON.parse(JSON.stringify(DEF)),nw?mg(S,rS):mg(rS,S));M.t=Math.max(S.t||0,rS.t||0);const after=JSON.stringify(M);
-  if(after!==before){S=M;try{localStorage.setItem('epw',after)}catch(e){}if(!SES_busy())render()}
-  if(after!==rem){clearTimeout(saveTm);try{await push(after)}catch(e){}}}syncState='đã đồng bộ '+hhmm()}catch(e){syncState='lỗi đồng bộ';throw e}}
-async function push(json){if(!sbOn())return;const r=await fetch(`${CFG.sbUrl.replace(/\/$/,'')}/rest/v1/progress`,{method:'POST',headers:Object.assign(sbH(),{'Prefer':'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify({id:CFG.code,data:JSON.parse(json),updated_at:Date.now()})});if(!r.ok){syncState='lỗi đồng bộ';throw await httpErr(r)}syncState='đã đồng bộ '+hhmm()}
-function setupSync(){ref=sbOn()?{set:({json})=>push(json).catch(()=>{})}:null}
+let pendingSync,syncUrl,syncId,syncKey;
+function pull(){return syncProgress()}
+function syncProgress(){
+ if(!sbOn())return Promise.resolve();
+ const url=CFG.sbUrl.replace(/\/$/,'')+'/rest/v1/progress';
+ const id=CFG.code,headers=sbH(),key=CFG.sbKey;
+ const record=url+'?id=eq.'+encodeURIComponent(id);
+ const sameConfig=()=>CFG.code===id&&CFG.sbKey===key&&url===CFG.sbUrl.replace(/\/$/,'')+'/rest/v1/progress';
+ if(pendingSync){
+  if(syncUrl===url&&syncId===id&&syncKey===key)return pendingSync;
+  return pendingSync.catch(()=>{}).then(()=>{if(sameConfig())return syncProgress()});
+ }
+ syncUrl=url;syncId=id;syncKey=key;
+ pendingSync=(async()=>{
+  for(let attempt=0;attempt<5;attempt++){
+   const read=await fetch(record+'&select=data,updated_at',{headers});
+   if(!read.ok)throw await httpErr(read);
+   const [row]=await read.json();
+   if(!sameConfig())return;
+   const remote=row?.data;
+   let changed=false;
+   if(isO_(remote)){
+    const localTime=S.t||0,remoteTime=remote.t||0;
+    const merged=remoteTime>=localTime?mg(S,remote):mg(remote,S);
+    changed=!sameProgress(merged,S);
+    if(changed){S=merged;storeProgress()}
+   }
+   if((remote&&sameProgress(S,remote))||(!row&&!S.t)){
+    syncState='đã đồng bộ '+hhmm();
+    if(changed&&!SES_busy())render();
+    return;
+   }
+   if(changed&&!SES_busy())render();
+   clearTimeout(saveTm);
+   const snapshot=JSON.stringify(S);
+   const updated_at=Math.max(Date.now(),(row?.updated_at||0)+1);
+   const data=JSON.parse(snapshot);
+   const version=row?.updated_at==null?'is.null':'eq.'+encodeURIComponent(row.updated_at);
+   const write=await fetch(row?record+'&updated_at='+version:url+'?on_conflict=id',{
+    method:row?'PATCH':'POST',
+    headers:{...headers,Prefer:row?'return=representation':'resolution=ignore-duplicates,return=representation'},
+    body:JSON.stringify(row?{data,updated_at}:{id,data,updated_at})
+   });
+   if(!write.ok)throw await httpErr(write);
+   const written=await write.json();
+   if(!sameConfig())return;
+   if(written.length&&snapshot===JSON.stringify(S)){
+    syncState='đã đồng bộ '+hhmm();return;
+   }
+  }
+  throw {msg:'Tiến độ đang thay đổi. App sẽ thử đồng bộ lại.'};
+ })().catch(e=>{if(sameConfig())syncState='lỗi đồng bộ';throw e}).finally(()=>{pendingSync=null});
+ return pendingSync;
+}
+function sameProgress(a,b){
+ if(a===b)return true;
+ if(Array.isArray(a)&&Array.isArray(b))return a.length===b.length&&a.every((value,i)=>sameProgress(value,b[i]));
+ if(!isO_(a)||!isO_(b))return false;
+ const keys=Object.keys(a);
+ return keys.length===Object.keys(b).length&&keys.every(key=>Object.hasOwn(b,key)&&sameProgress(a[key],b[key]));
+}
 const newCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(12))).map(b=>'abcdefghjkmnpqrstuvwxyz23456789'[b%31]).join('');
 /* settings page */
 const SQL=`create table if not exists progress (id text primary key, data jsonb, updated_at bigint);
@@ -1197,10 +1256,10 @@ async function keyTest(k){
  if(k==='gemini'){CFG.gemini=cleanKey($('#k-gemini').value);const m=$('#k-gmodel');if(m)CFG.gmodel=m.value.trim()||'gemini-3.5-flash'}
  if(k==='groq'){const v=cleanKey($('#k-groq').value);if(v!==CFG.groq)CFG.qmodel='';CFG.groq=v}
  if(k==='sb'){CFG.sbUrl=$('#k-sbUrl').value.trim().replace(/\/rest\/v1\/?$/,'');CFG.sbKey=cleanKey($('#k-sbKey').value);if(!CFG.code)CFG.code=newCode()}
- saveCfg();setupAI();setupSync();TEST[k]='…';render();
+ saveCfg();setupAI();TEST[k]='…';render();
  try{if(k==='gemini'){if(!CFG.gemini)throw {msg:'Chưa dán key'};const t=await callGemini('Return ONLY JSON: {"ok":true}');JSON.parse(t.match(/\{[\s\S]*\}/)[0])}
   else if(k==='groq'){if(!CFG.groq)throw {msg:'Chưa dán key'};if(!/^gsk_/.test(CFG.groq))throw {msg:'Key Groq phải bắt đầu bằng gsk_. Có thể bạn dán nhầm key khác.'};CFG.qmodel=await groqPick();saveCfg();const t=await callGroq('Return ONLY JSON: {"ok":true}');JSON.parse(t.match(/\{[\s\S]*\}/)[0])}
-  else{await push(JSON.stringify(S));await pull()}
+  else{if(!sbOn())throw {msg:'Điền địa chỉ và key Supabase trước nhé.'};await syncProgress()}
   TEST[k]=true;toast('Kết nối thành công ✓')}
  catch(e){fail(k,e);toast(TERR[k].hint)}
  render()}
@@ -1210,18 +1269,18 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(
  else if(a==='groqoff'){CFG.groq='';CFG.qmodel='';TEST.groq=null;saveCfg();setupAI();render();toast('Đã bỏ Groq, chỉ dùng Gemini')}
  else if(a==='copy'){navigator.clipboard.writeText(b.dataset.t).then(()=>toast('Đã copy ✓'),()=>toast('Không copy được, hãy bôi đen để copy'))}
  else if(a==='exportcfg'){if(!CFG.code&&sbOn())CFG.code=newCode();const s=btoa(unescape(encodeURIComponent(JSON.stringify(CFG))));navigator.clipboard.writeText(s).then(()=>toast('Đã copy mã cài đặt ✓'),()=>{const i=$('#k-import');i.value=s;i.select();toast('Bôi đen sẵn rồi, bấm Ctrl+C')})}
- else if(a==='importcfg'){try{const c=JSON.parse(decodeURIComponent(escape(atob($('#k-import').value.trim()))));Object.assign(CFG,c);saveCfg();setupAI();setupSync();toast('Đã nhập cài đặt ✓');pull().catch(()=>{}).then(render)}catch(x){toast('Mã cài đặt không hợp lệ')}}
+ else if(a==='importcfg'){try{const c=JSON.parse(decodeURIComponent(escape(atob($('#k-import').value.trim()))));Object.assign(CFG,c);saveCfg();setupAI();toast('Đã nhập cài đặt ✓');pull().catch(()=>{}).then(render)}catch(x){toast('Mã cài đặt không hợp lệ')}}
  else if(a==='backup'){const bl=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const u=URL.createObjectURL(bl);const l=document.createElement('a');l.href=u;l.download='english-phuong-'+dk()+'.json';l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
 });
 document.addEventListener('change',e=>{if(e.target.id==='restore'){const f=e.target.files[0];if(!f)return;f.text().then(t=>{const r=JSON.parse(t);S=Object.assign(JSON.parse(JSON.stringify(DEF)),r);save();toast('Đã khôi phục ✓');render()}).catch(()=>toast('File không hợp lệ'))}});
 const SES_busy=()=>/-(prac|quiz|test)$/.test(route)||route==='chat';
-async function initCaps(){setupAI();setupSync();caps.dict=makeDict();
+async function initCaps(){setupAI();caps.dict=makeDict();
  const dc=caps.dict;if(dc){dc.onFinal(({text})=>{if(window.DICT_HOOK){window.DICT_HOOK(text);return}SP.heard=(SP.heard?SP.heard+' ':'')+text;const it=SP.list[SP.i%SP.list.length];SP.res=diffWords(it.s[0],SP.heard);touch();save();if(route==='speak')render()});
   dc.onPartial(({text})=>{const el=document.querySelector('.wave+div');if(el)el.textContent='“'+text+'”'});dc.onState(({state})=>{if(window.DICT_STATE)window.DICT_STATE(state);SP.on=state==='listening';if(route==='speak')render()})}
  if(route==='speak')render();try{await pull()}catch(e){}
  window.addEventListener('focus',()=>{if(!SES_busy())pull().catch(()=>{})})}
 try{const raw=localStorage.getItem('epw');if(raw)S=Object.assign(S,JSON.parse(raw))}catch(e){}
-save();show();initCaps();
+show();initCaps();
 if(!CFG.gemini&&!CFG.groq&&!location.hash)setTimeout(()=>toast('Lần đầu dùng? Vào ⚙️ Cài đặt để kết nối AI miễn phí.'),900);
 </script>
 <script>
@@ -1635,6 +1694,7 @@ function secChips(d){const ss=secState(d);const dn=ss.filter(s=>s.dn&&s.k!=='rol
  return `<div class="row sm" style="margin-bottom:8px"><b class="sp">Tiến độ ngày ${d}</b><span>${dn}/${tot} phần${dayRec(d).done?' · ✅ Hoàn thành':''}</span></div><div class="pbar"><i style="width:${dn/tot*100}%"></i></div><div class="dchips">${ss.map(s=>`<a class="dchip ${s.dn?'dn':''}" href="javascript:void 0" data-act="dgo" data-s="${s.k}">${s.dn?'✓':s.e} ${esc(s.l)}${s.k==='role'?' ⭐':''}</a>`).join('')}</div>`}
 function vToday(){DS();const cd=curDay();const d=TD.d||cd;const P=persona();const L=dayLesson(d),T=dayTopic(d),R=dayRole(d);ensureRoleScen(R);
  if(needGen(d))return genScreen(d,P,T,L);if(!DAYW[d])DAYW[d]=buildDay(d);W.list=DAYW[d];W.day=d;W.simple=true;
+ const rec=dayRec(d);W.list.forEach(x=>{if(rec.sec[x.sk]&&x.k!=='role'&&!x.done){x.done=true;x.pre=true}});
  const doneToday=Object.keys(S.days).find(k=>S.days[k].done===dk()&&+k<d);
  setTimeout(()=>{const r=W.list&&W.list.find(x=>x.k==='read');if(r&&W.day===d&&!(S.dpack[d]&&S.dpack[d].read)&&caps.sample&&!TD.rbusy&&!TD.rerr)genRead(d)},50);
  const days=Array.from({length:Math.max(cd,d)},(_,k)=>k+1).slice(-10);
@@ -2130,7 +2190,7 @@ function restore(){let o;try{o=JSON.parse(localStorage.getItem(SK)||'null')}catc
  if(window.SAY&&o.SAYvi&&!SAY.vi)SAY.vi=o.SAYvi;
  if(any){try{render()}catch(e){try{localStorage.removeItem(SK)}catch(x){}Object.keys(DAYW).forEach(k=>delete DAYW[k]);Object.keys(W).forEach(k=>delete W[k]);CH.msgs=[];CH.sid=null;try{render()}catch(x){}return}setTimeout(()=>{toast('Đã khôi phục phần đang học dở của m 👌')},400)}}
 const _r5=render;render=function(){const r=_r5();try{const list=W&&W.list;if(Array.isArray(list))list.forEach((x,i)=>{if(x&&x._draft){const el=document.getElementById('in'+i);if(el&&!el.value&&!x.res)el.value=x._draft}})}catch(e){}return r};
-restore();
+document.addEventListener('DOMContentLoaded',restore,{once:true});
 setInterval(snap,60000);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)snap()});
 window.addEventListener('pagehide',snap);window.addEventListener('beforeunload',snap);
