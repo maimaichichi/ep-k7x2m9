@@ -531,7 +531,7 @@ body[data-skin=lofi] .prow-h h2{font-family:'Oswald',sans-serif;font-weight:300;
 
 @media (prefers-reduced-motion:reduce){.hx-media{animation:none}.rv{opacity:1;transform:none}}
 .page{position:relative;z-index:2}
-#nav{display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;min-width:0}#nav::-webkit-scrollbar{display:none}
+#nav{display:flex;flex-wrap:nowrap}
 #nav a{white-space:nowrap}
 
 /* header chips fix */
@@ -610,7 +610,7 @@ body[data-skin=anime] .rd-ph>.rd-phh~*{color:inherit}
 try{if(localStorage.getItem('epw_ok')===H)return}catch(e){}
 g.style.display='flex';document.getElementById('gf').onsubmit=function(e){e.preventDefault();sha(document.getElementById('gc').value.trim()).then(function(x){if(x===H){try{localStorage.setItem('epw_ok',H)}catch(e){}g.style.display='none'}else document.getElementById('ge').textContent='Sai mã, thử lại nhé'})}})();</script>
 
-<header class="hd"><div class="in"><button class="mb btn gh s" data-act="drawer" aria-label="Mục lục">☰</button><a class="logo" href="#home"><i>M</i><span>English cho Mai Chi</span></a><nav class="nav" id="nav"></nav><span class="sp"></span><span id="hdr"></span></div></header>
+<header class="hd"><div class="in"><button class="mb btn gh s" data-act="drawer" aria-label="Mục lục">☰</button><a class="logo" href="#home" aria-label="English cho Mai Chi – Trang chủ"><i aria-hidden="true">M</i><span>English cho Mai Chi</span></a><nav class="nav" id="nav" aria-label="Điều hướng chính"></nav><details class="site-menu" id="site-menu"><summary>Menu <span aria-hidden="true">▾</span></summary><nav aria-label="Các mục khác"><div id="nav-extra"></div><a class="nav-menu-settings" href="#settings">Cài đặt</a><div id="nav-ai-speed"></div></nav></details><span class="sp"></span><button class="btn s header-live" type="button" data-live-today aria-label="Gọi AI bằng giọng nói">🎙️ Gọi AI</button><span id="hdr"></span></div></header>
 <div id="root"></div>
 <nav class="bn" id="bn"></nav>
 <canvas id="cf"></canvas>
@@ -821,7 +821,11 @@ const NAVS=[['home','Trang chủ','<path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H
 function navKey(){if(/^u\d/.test(route))return 'course';return route.split('-')[0]}
 function render(){
  const nk=navKey(),d=due().length;
- $('#nav').innerHTML=NAVS.map(([k,l])=>`<a href="#${k}" class="${nk===k?'on':''}">${l}${k==='review'&&d?`<span class="bd">${d}</span>`:''}</a>`).join('');
+ const primary=new Set(['today','plan','chat']);
+ const wide=new Set(['course','review']);
+ const navLink=([key,label],extra='')=>`<a href="#${key}" class="${nk===key?'on ':''}${extra}"${nk===key?' aria-current="page"':''}>${label}${key==='review'&&d?`<span class="bd">${d}</span>`:''}</a>`;
+ $('#nav').innerHTML=NAVS.filter(([key])=>primary.has(key)||wide.has(key)).map(item=>navLink(item,wide.has(item[0])?'nav-wide':'')).join('');
+ $('#nav-extra').innerHTML=NAVS.map(item=>navLink(item,primary.has(item[0])?'nav-always-primary':wide.has(item[0])?'nav-primary-extra':'')).join('');
  $('#bn').innerHTML=NAVS.filter(n=>['today','course','review','chat','say'].includes(n[0])).map(([k,l,ic])=>`<a href="#${k}" class="${nk===k?'on':''}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ic}</svg>${l}</a>`).join('');
  $('#hdr').innerHTML=`<div class="row" style="gap:10px"><span class="chipst hx" title="Chuỗi ngày học">🔥 ${streak()}</span><span class="chipst hx" title="Tiến độ khóa học">📘 ${pctAll()}%</span><a class="chipst" href="#settings" title="Cài đặt">⚙️</a><span class="av">M</span></div>`;
  const it=ITEM(route);
@@ -1048,7 +1052,7 @@ const CH={sid:null,msgs:[],busy:false,goals:[],hint:null,end:null,hbusy:false,eb
 function chatStart(id){const sc=SCEN.find(x=>x.id===id);CH.sid=id;CH.msgs=[{r:'ai',t:sc.open}];CH.goals=[];CH.hint=null;CH.end=null;render();setTimeout(()=>{const t=$('#cin');if(t)t.focus()},100)}
 function vChat(){const sc=SCEN.find(x=>x.id===CH.sid);
  const list=`<div class="sclist">${SCEN.map(x=>`<button class="scn ${x.id===CH.sid?'on':''}" data-act="chs" data-s="${x.id}"><span class="scemo">${x.emo}</span><span class="sp"><b>${esc(x.name)}</b><span class="xs mut">${esc(x.who)}</span></span></button>`).join('')}</div>`;
- if(!sc)return `<div class="page" style="max-width:1000px"><span class="tag">Chat AI</span><h1>Luyện viết và diễn đạt qua hội thoại</h1><p class="mut" style="max-width:680px">Chọn một tình huống. AI đóng vai khách hàng, sếp hay nhà tuyển dụng và trả lời bạn như người thật. Sau mỗi tin nhắn của bạn, AI sửa lỗi và gợi ý cách nói tự nhiên hơn. Kết thúc thì nhận điểm theo tiêu chí IELTS.</p><div class="scgrid">${SCEN.map(x=>`<button class="scard lift" data-act="chs" data-s="${x.id}"><div style="font-size:34px">${x.emo}</div><h3 style="margin:8px 0 2px">${esc(x.name)}</h3><div class="xs mut" style="margin-bottom:10px">${esc(x.who)}</div><div class="sm" style="color:var(--ink2)">${x.goals.map(g=>'• '+esc(g)).join('<br>')}</div></button>`).join('')}</div></div>`;
+ if(!sc)return `<div class="page" style="max-width:1000px"><span class="tag">Chat AI</span><h1>Luyện viết và diễn đạt qua hội thoại</h1><p class="mut" style="max-width:680px">Chọn một tình huống. AI đóng vai khách hàng, sếp hay nhà tuyển dụng và trả lời bạn như người thật. Sau mỗi tin nhắn của bạn, AI sửa lỗi và gợi ý cách nói tự nhiên hơn. Kết thúc thì nhận điểm theo tiêu chí IELTS.</p><button class="btn s chat-live-shortcut" type="button" data-live-today>🎙️ Gọi AI bằng giọng nói</button><div class="scgrid">${SCEN.map(x=>`<button class="scard lift" data-act="chs" data-s="${x.id}"><div style="font-size:34px">${x.emo}</div><h3 style="margin:8px 0 2px">${esc(x.name)}</h3><div class="xs mut" style="margin-bottom:10px">${esc(x.who)}</div><div class="sm" style="color:var(--ink2)">${x.goals.map(g=>'• '+esc(g)).join('<br>')}</div></button>`).join('')}</div></div>`;
  return `<div class="chatwrap"><aside class="chside">${list}</aside><section class="chmain">
  <div class="chhead"><button class="btn gh s" data-act="chback" title="Chọn tình huống khác">←</button><span style="font-size:28px">${sc.emo}</span><div class="sp"><b>${esc(sc.name)}</b><div class="xs mut">${esc(sc.who)}</div></div><button class="btn gh s" data-act="chreset">Làm lại</button><button class="btn s" data-act="chend" ${CH.msgs.length<3||CH.ebusy?'disabled':''}>${CH.ebusy?'<span class="spin"></span>':'Kết thúc & chấm điểm'}</button></div>
  <div class="goals">${sc.goals.map((g,i)=>`<span class="goal ${CH.goals.includes(i)?'on':''}">${CH.goals.includes(i)?'✓':'○'} ${esc(g)}</span>`).join('')}</div>
@@ -2118,7 +2122,7 @@ setupAI=function(){caps.sample=(CFG.gemini||CFG.groq)?async(p)=>{const g=['Gemin
 setupAI();
 function chip(){const h=document.querySelector('#hdr .row');if(!h||h.querySelector('.fastchip'))return;const on=CFG.prefer?CFG.prefer==='fast':!!CFG.groq;const a=document.createElement('button');a.className='chipst fastchip';a.title=on?'Đang ưu tiên Groq (nhanh). Bấm để chuyển sang Gemini (kỹ hơn)':'Đang ưu tiên Gemini (kỹ). Bấm để chuyển sang Groq (nhanh)';a.textContent=on?'⚡ Nhanh':'🧠 Kỹ';
  a.onclick=()=>{if(!CFG.groq&&!on){toast('Cần dán key Groq (miễn phí) trong ⚙️ Cài đặt mới dùng chế độ Nhanh');return}CFG.prefer=on?'slow':'fast';saveCfg();setupAI();document.querySelectorAll('.fastchip').forEach(x=>x.remove());chip();toast(CFG.prefer==='fast'?'Chế độ Nhanh: dùng Groq':'Chế độ Kỹ: dùng Gemini')};
- h.insertBefore(a,h.firstChild)}
+  h.insertBefore(a,h.firstChild);const menuSpeed=a.cloneNode(true);menuSpeed.onclick=a.onclick;$('#nav-ai-speed').replaceChildren(menuSpeed)}
 const _r3=render;render=function(){const r=_r3();try{chip()}catch(e){}return r};chip();
 })();
 </script>
@@ -3250,8 +3254,10 @@ try{render()}catch(e){}
  }
 
  document.addEventListener('click',event=>{
-  const trigger=event.target.closest('[data-live-day]');
-  if(trigger&&!dialog.open)openTalk(Number(trigger.dataset.liveDay));
+  const trigger=event.target.closest('[data-live-day], [data-live-today]');
+  if(!trigger||dialog.open)return;
+  const day=trigger.hasAttribute('data-live-today')?(route==='today'&&TD.d?TD.d:curDay()):Number(trigger.dataset.liveDay);
+  openTalk(day);
  });
  dialog.addEventListener('click',event=>{
   const button=event.target.closest('[data-live]');
@@ -3436,6 +3442,59 @@ try{render()}catch(e){}
   saveButton.disabled=true;
   saveButton.textContent='✓ Đã lưu';
  });
+})();
+</script>
+<style>
+.hd .in{gap:10px}
+.hd .logo,#hdr,.site-menu,.hd .header-live{flex:none}
+.hd .in>.sp{min-width:0}
+#nav{flex:none;overflow:visible;gap:2px}
+#nav a{padding:0 9px}
+#nav a.on:after{left:9px;right:9px}
+.site-menu{position:relative}
+.site-menu summary{display:flex;align-items:center;gap:6px;justify-content:center;white-space:nowrap;list-style:none;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:9px;color:var(--ink2);font-size:14px;font-weight:700;user-select:none}
+.site-menu summary::-webkit-details-marker{display:none}
+.site-menu summary:hover,.site-menu[open] summary{background:var(--bg);color:var(--ink)}
+.site-menu summary:focus-visible{outline:2px solid var(--pri);outline-offset:2px}
+.site-menu nav{position:absolute;left:0;top:calc(100% + 10px);width:min(220px,calc(100vw - 100px));max-height:calc(100dvh - 88px);overflow:auto;padding:6px;border:1px solid var(--line);border-radius:12px;background:var(--card);box-shadow:var(--sh2)}
+.site-menu nav a{display:flex;align-items:center;gap:8px;padding:9px 10px;border-radius:7px;color:var(--ink2);font-size:14px;line-height:1.35;font-weight:600}
+.site-menu nav a:hover,.site-menu nav a.on{color:var(--ink);background:var(--bg)}
+.site-menu nav a.on{font-weight:800}
+.site-menu .bd{font-size:11px;background:var(--pri-l);border-radius:8px;color:var(--pri-d);padding:1px 6px}
+.hd .header-live,.chat-live-shortcut{white-space:nowrap}
+.hd .header-live{min-height:36px}
+#nav-ai-speed,.site-menu .nav-menu-settings{display:none}
+.chat-live-shortcut{margin:0 0 16px}
+@media(min-width:1181px){#nav-extra .nav-primary-extra{display:none}}
+@media(min-width:861px){#nav-extra .nav-always-primary{display:none}}
+@media(max-width:1180px){#nav .nav-wide,#hdr .av{display:none}}
+@media(max-width:980px){.hd .logo span{display:none}}
+@media(max-width:860px){
+ .hd .in{gap:8px;padding:0 12px}
+ #hdr .hx{display:none!important}
+ body:not([data-route^="u"]) .hd .btn.mb{display:none}
+}
+@media(max-width:420px){
+ .hd .in{gap:6px;padding:0 8px}
+ .site-menu summary,.hd .btn.mb,.hd .header-live{padding-inline:8px}
+ #hdr a[href="#settings"]{display:none!important}
+ .site-menu .nav-menu-settings{display:flex}
+}
+@media(max-width:375px){
+ #hdr .fastchip{display:none!important}
+ #nav-ai-speed{display:block;padding:4px 10px}
+}
+</style>
+<script>
+(function(){
+ const menu=document.getElementById('site-menu');
+ document.addEventListener('click',event=>{
+  if(menu.open&&(!menu.contains(event.target)||event.target.closest('a[href]')))menu.open=false;
+ });
+ document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus({preventScroll:true})}
+ });
+ window.addEventListener('hashchange',()=>{menu.open=false});
 })();
 </script>
 </body>
