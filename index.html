@@ -1659,7 +1659,7 @@ function quoteArt_old(q,k){const art=q.art||QART[k%QART.length];return `<div cla
 
 /* ---------- 5. Daily plan ---------- */
 const LESSONS=COURSE.flatMap(u=>u.lessons);
-const DSEC=[['rev','🔁','Ôn bài các ngày trước'],['learn','📘','Học từ & cấu trúc mới'],['listen','🎧','Nghe'],['read','📖','Đọc'],['speak','🗣️','Nói'],['write','✍️','Viết'],['role','💬','Chat với nhân vật hôm nay']];
+const DSEC=[['rev','🔁','Ôn theo lỗi của bạn'],['learn','📘','Học từ & cấu trúc mới'],['listen','🎧','Nghe'],['read','📖','Đọc'],['speak','🗣️','Nói'],['write','✍️','Viết'],['role','💬','Chat với nhân vật hôm nay']];
 const DSEC_L={rev:'Ôn bài',learn:'Học mới',listen:'Nghe',read:'Đọc',speak:'Nói',write:'Viết',role:'Vai diễn'};
 const TD={d:null,rbusy:false,rerr:null};const DAYW={};const DD={on:false,i:null};
 function hashStr(s){let h=2166136261;for(const c of String(s)){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
@@ -1671,15 +1671,37 @@ function curDay(){DS();let d=1;while(S.days[d]&&S.days[d].done)d++;return d}
 function dayRec(d){DS();return S.days[d]=S.days[d]||{sec:{}}}
 const needSecs=d=>dInfo(d).rev?['rev','write']:DSEC.map(s=>s[0]).filter(k=>k!=='role'&&(k!=='rev'||d>1));
 function ensureRoleScen(R){if(!SCEN.find(s=>s.id===R.id))SCEN.unshift(Object.assign({},R,{name:'🎭 '+R.name}))}
-function reviewItems(d){const pool=[];for(let k=d-1,j=0;k>=1&&j<7;k--,j++){const L=dayLesson(k),T=dayTopic(k),w=j===0?3:j<3?2:1;L.words.forEach(x=>pool.push({t:'word',x,key:'w:'+x[0],w}));T.p.forEach(x=>pool.push({t:'phr',x,key:'p:'+x[0],w}));pool.push({t:'st',L,key:'s:'+L.id+':'+k,w:w+1})}
- const sc=it=>it.w+(S.dmiss[it.key]||0)*3+Math.random()*2;const sorted=pool.map(it=>[sc(it),it]).sort((a,b)=>b[0]-a[0]).map(a=>a[1]);
- const chosen=[];const st=sorted.find(it=>it.t==='st');if(st)chosen.push(st);for(const it of sorted){if(chosen.length>=(dInfo(d).rev?12:8))break;if(!chosen.includes(it)&&!(it.t==='st'&&chosen.filter(p=>p.t==='st').length>=2))chosen.push(it)}
+let personalReviewItems=()=>[], reviewGuide=()=>'';
+function reviewItems(d){
+ const weekly=dInfo(d).rev, limit=weekly?12:8;
+ const personal=personalReviewItems(d,weekly?9:6);
+ const prior=Array.from({length:Math.min(7,d-1)},(_,i)=>d-i-1).filter(k=>!dInfo(k).rev);
+ const studied=prior.filter(k=>S.days[k]?.sec?.learn||S.days[k]?.done);
+ const pool=new Map();
+ const put=item=>{if(!pool.has(item.key))pool.set(item.key,item)};
+ for(const [rank,k] of (studied.length?studied:prior.slice(0,1)).entries()){
+  const L=dayLesson(k),T=dayTopic(k);
+  L.words.forEach(x=>put({t:'word',x,key:'w:'+x[0],rank}));
+  T.p.forEach(x=>put({t:'phr',x,key:'p:'+x[0],rank}));
+  if(L.st.ex.length)put({t:'st',L,key:'s:'+L.id+':'+k,rank});
+ }
+ const score=it=>-it.rank*3+Math.min(2,S.dmiss[it.key]||0)+hashStr(d+'|'+it.key)/2**32;
+ const sorted=[...pool.values()].sort((a,b)=>score(b)-score(a));
+ const chosen=[];
+ const structure=sorted.find(it=>it.t==='st');
+ if(structure)chosen.push(structure);
+ for(const it of sorted){
+  if(chosen.length+personal.length>=limit)break;
+  if(it.t!=='st')chosen.push(it);
+ }
  const allW=Object.values(WORD),allP=TOPICS.flatMap(t=>t.p);let n=0;
- return shuf(chosen).map(it=>{n++;if(it.t==='st'){const e=it.L.st.ex[Math.floor(Math.random()*it.L.st.ex.length)];return {k:'tiles',s:e,key:it.key,lab:'Cấu trúc '+it.L.st.p}}
+ const recent=shuf(chosen).map(it=>{n++;if(it.t==='st'){const e=it.L.st.ex[Math.floor(Math.random()*it.L.st.ex.length)];return {k:'tiles',s:e,key:it.key,lab:'Cấu trúc '+it.L.st.p}}
   if(it.t==='phr'){const ds=shuf(allP.filter(p=>p[0]!==it.x[0])).slice(0,3);const opts=shuf([it.x[0],...ds.map(p=>p[0])]);if(n%3===0)return {k:'dict',s:it.x,key:it.key};return {k:'mcq',key:it.key,q:`“${esc(it.x[1])}” nói bằng tiếng Anh thế nào?`,opts,ans:opts.indexOf(it.x[0]),say:it.x[0],exp:`<b>${esc(it.x[0])}</b> = ${esc(it.x[1])}`}}
   const W0=WORD[it.x[0]]||{w:it.x[0],vi:it.x[1],ex:it.x[2]};const ds=shuf(allW.filter(o=>o.w!==W0.w&&o.vi!==W0.vi)).slice(0,3);
   if(n%2){const opts=shuf([W0.vi,...ds.map(o=>o.vi)]);return {k:'mcq',key:it.key,q:`<span class="en" style="font-size:20px">${esc(W0.w)}</span> nghĩa là gì?`,say:W0.w,opts,ans:opts.indexOf(W0.vi),exp:`<b>${esc(W0.w)}</b> = ${esc(W0.vi)}<br><i>${esc(W0.ex||'')}</i>`}}
-  const re=new RegExp(W0.w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i');const opts=shuf([W0.w,...ds.map(o=>o.w)]);return {k:'mcq',key:it.key,q:`Điền vào chỗ trống: <span class="en">${esc((W0.ex||'').replace(re,'§')).replace('§','<span class="blank">&nbsp;</span>')}</span>`,opts,ans:opts.indexOf(W0.w),exp:`<b>${esc(W0.w)}</b> (${esc(W0.vi)}): ${esc(W0.ex||'')}`}})}
+  const re=new RegExp(W0.w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'i');const opts=shuf([W0.w,...ds.map(o=>o.w)]);return {k:'mcq',key:it.key,q:`Điền vào chỗ trống: <span class="en">${esc((W0.ex||'').replace(re,'§')).replace('§','<span class="blank">&nbsp;</span>')}</span>`,opts,ans:opts.indexOf(W0.w),exp:`<b>${esc(W0.w)}</b> (${esc(W0.vi)}): ${esc(W0.ex||'')}`}});
+ return personal.concat(recent).map(item=>Object.assign(item,{reviewVersion:1}));
+}
 function buildDay(d){if(dInfo(d).rev)return buildReview(d);const L=dayLesson(d),T=dayTopic(d),R=dayRole(d);const list=[];const add=(sk,arr)=>arr.forEach((x,j)=>list.push(Object.assign(x,{sk,sec:j?null:sk})));
  if(d>1)add('rev',reviewItems(d));
  add('learn',[{k:'learn',L,T}]);
@@ -1689,6 +1711,18 @@ function buildDay(d){if(dInfo(d).rev)return buildReview(d);const L=dayLesson(d),
  add('write',[{k:'trans',s:L.s[2],l:L},{k:'write',prompt:`${dInfo(d).e.w||T.w} Cố dùng khung “${L.st.p}” ít nhất 1 lần.`,frame:L.st.p,ex:L.st.ex.map(e=>e[0])}]);
  add('role',[{k:'role',R,d}]);
  const rec=dayRec(d);list.forEach(x=>{if(rec.sec[x.sk]&&x.k!=='role'){x.done=true;x.pre=true}});return list}
+function refreshSavedReview(d,list){
+ const first=list.findIndex(x=>x.sk==='rev');
+ if(first<0||list[first].reviewVersion)return;
+ const previous=list.filter(x=>x.sk==='rev');
+ const retained=previous.filter(x=>x.done||x.res);
+ const keys=new Set(retained.map(x=>x.key));
+ const fresh=reviewItems(d).filter(x=>!keys.has(x.key));
+ const count=Math.max(1,(dInfo(d).rev?12:8)-retained.length);
+ const review=[...retained,...fresh.slice(0,count)];
+ review.forEach((x,i)=>Object.assign(x,{sk:'rev',sec:i?null:'rev',reviewVersion:1}));
+ list.splice(first,previous.length,...review);
+}
 function secState(d){const rec=dayRec(d);return DSEC.filter(s=>s[0]==='role'||needSecs(d).includes(s[0])).map(s=>({k:s[0],e:s[1],l:s[2],dn:!!rec.sec[s[0]]}))}
 function dayTick(){const d=W.day;if(!d)return;const rec=dayRec(d);let ch=false;
  DSEC.forEach(([k])=>{if(k==='role')return;const its=W.list.filter(x=>x.sk===k);if(its.length&&its.every(x=>x.done)&&!rec.sec[k]){rec.sec[k]=dk();ch=true;if(k==='learn'){const LL=dayLesson(d);if(ITEM(LL.id+'-lec'))complete(LL.id+'-lec')}}});
@@ -1697,7 +1731,10 @@ function dayTick(){const d=W.day;if(!d)return;const rec=dayRec(d);let ch=false;
 function secChips(d){const ss=secState(d);const dn=ss.filter(s=>s.dn&&s.k!=='role').length,tot=ss.filter(s=>s.k!=='role').length;
  return `<div class="row sm" style="margin-bottom:8px"><b class="sp">Tiến độ ngày ${d}</b><span>${dn}/${tot} phần${dayRec(d).done?' · ✅ Hoàn thành':''}</span></div><div class="pbar"><i style="width:${dn/tot*100}%"></i></div><div class="dchips">${ss.map(s=>`<a class="dchip ${s.dn?'dn':''}" href="javascript:void 0" data-act="dgo" data-s="${s.k}">${s.dn?'✓':s.e} ${esc(s.l)}${s.k==='role'?' ⭐':''}</a>`).join('')}</div>`}
 function vToday(){DS();const cd=curDay();const d=TD.d||cd;const P=persona();const L=dayLesson(d),T=dayTopic(d),R=dayRole(d);ensureRoleScen(R);
- if(needGen(d))return genScreen(d,P,T,L);if(!DAYW[d])DAYW[d]=buildDay(d);W.list=DAYW[d];W.day=d;W.simple=true;
+ if(needGen(d))return genScreen(d,P,T,L);
+ if(!DAYW[d])DAYW[d]=buildDay(d);
+ else if(d>1&&!dayRec(d).sec.rev)refreshSavedReview(d,DAYW[d]);
+ W.list=DAYW[d];W.day=d;W.simple=true;
  const rec=dayRec(d);W.list.forEach(x=>{if(rec.sec[x.sk]&&x.k!=='role'&&!x.done){x.done=true;x.pre=true}});
  const doneToday=Object.keys(S.days).find(k=>S.days[k].done===dk()&&+k<d);
  setTimeout(()=>{const r=W.list&&W.list.find(x=>x.k==='read');if(r&&W.day===d&&!(S.dpack[d]&&S.dpack[d].read)&&caps.sample&&!TD.rbusy&&!TD.rerr)genRead(d)},50);
@@ -1706,10 +1743,10 @@ function vToday(){DS();const cd=curDay();const d=TD.d||cd;const P=persona();cons
  ${heroHTML(P,T,L,d)}${CINE.includes(skinOf(P))?'':pickerHTML()}${posterRow(d)}
  ${doneToday?`<div class="fbk in" style="margin:0 0 14px">Hôm nay bạn đã xong ngày ${doneToday} rồi 🎉. Học tiếp ngày ${d} luôn cũng được, nhưng nhớ mai quay lại để ôn.</div>`:''}
  <div class="row wrap" style="gap:6px;margin:0 0 14px">${days.map(k=>`<button class="btn ${k===d?'':'gh'} s" data-act="dday" data-d="${k}">${S.days[k]&&S.days[k].done?'✓ ':''}Ngày ${k}</button>`).join('')}</div>
- <p class="mut sm" style="margin-top:0">Mỗi ngày: ôn lại từ và cấu trúc các ngày trước → học cái mới → luyện đủ Nghe · Đọc · Nói · Viết → chat với vai diễn hôm nay. Từ nào bạn làm sai sẽ quay lại nhiều hơn ở các ngày sau.</p>
+ <p class="mut sm" style="margin-top:0">Mỗi ngày: ôn lỗi trong Sổ tay và nội dung vừa học → học bài mới → luyện Nghe · Đọc · Nói · Viết.</p>
  <div class="today-live"><button class="btn s" type="button" data-live-open>🎙️ Trò chuyện với AI</button></div>
 <div class="card dprog" id="dsecs">${secChips(d)}</div>
- ${W.list.map((x,i)=>`${x.sec?`<h2 class="dsec" id="sec-${x.sk}">${DSEC.find(s=>s[0]===x.sk)[1]} ${esc(DSEC.find(s=>s[0]===x.sk)[2])}${x.sk==='rev'?` <span class="pill">${W.list.filter(y=>y.sk==='rev').length} câu</span>`:''}</h2><div class="pline">${P.emo} <i>${esc(P.sec[x.sk]||'')}</i></div>`:''}<div class="ex-card ${x.res&&!x.res.cls?x.res.ok?'ok':'no':''}" id="x${i}">${exHTML(x,i)}</div>`).join('')}
+ ${W.list.map((x,i)=>`${x.sec?`<h2 class="dsec" id="sec-${x.sk}">${DSEC.find(s=>s[0]===x.sk)[1]} ${esc(DSEC.find(s=>s[0]===x.sk)[2])}${x.sk==='rev'?` <span class="pill">${W.list.filter(y=>y.sk==='rev').length} câu</span>`:''}</h2><div class="pline">${P.emo} <i>${esc(P.sec[x.sk]||'')}</i></div>${x.sk==='rev'?reviewGuide():''}`:''}<div class="ex-card ${x.res&&!x.res.cls?x.res.ok?'ok':'no':''}" id="x${i}">${exHTML(x,i)}</div>`).join('')}
  </div>`}
 function learnHTML(x,i,n){const L=x.L,T=x.T;
  return `${n}<h3 style="margin:0 0 4px">Cấu trúc hôm nay</h3><div class="stbox"><div class="row"><div class="en sp" style="font-size:20px">${esc(L.st.p)}</div></div><div class="sm" style="margin:4px 0 8px">${L.st.vi}</div>${L.st.ex.map(e=>`<div class="row" style="gap:8px;margin:6px 0">${spk(e[0],.9)}<div class="sp"><div class="en">${esc(e[0])}</div><div class="xs mut">${esc(e[1])}</div></div></div>`).join('')}${ITEM(L.id+'-lec')?`<a class="xs" href="#${L.id}-lec">Xem bài giảng đầy đủ →</a>`:''}</div>
@@ -2494,9 +2531,40 @@ const _bd=buildDay;buildDay=function(d){const l=_bd(d);try{const wp=wpFor(d);con
 const _br=buildReview;buildReview=function(d){const l=_br(d);try{const x=l.find(y=>y.k==='write');if(x){const wp=wpFor(d+3);x.wp=wp;x.prompt=wp.p;x.frame='Bài tổng hợp tuần: dùng ít nhất 3 cấu trúc đã học'}}catch(e){}return l};
 
 const _am=addMist;addMist=function(ns,src){return _am((ns||[]).filter(n=>n&&!MINOR.has(mCat({issue:n.issue,fix:n.fix}))),src)};
-function drillItems(n){const pool=[];(S.mist||[]).forEach(m=>{if(MINOR.has(mCat(m)))return;const f=String(m.fix||'');const p=f.split(/\s*(?:→|->)\s*/);if(p.length!==2)return;const w=p[0].replace(/^["'“]|["'”]$/g,'').trim(),r=p[1].replace(/^["'“]|["'”]$/g,'').trim();if(w.length<3||r.length<3||w.toLowerCase()===r.toLowerCase())return;pool.push({key:'m:'+r.toLowerCase(),w,r,i:m.issue})});
- const dm=S.dmiss||{};const seen={};return pool.filter(x=>!seen[x.key]&&(seen[x.key]=1)).map(x=>[(dm[x.key]||0)*3+Math.random()*2,x]).sort((a,b)=>b[0]-a[0]).slice(0,n).map(([,x])=>{const opts=shuf([x.r,x.w]);return {k:'mcq',key:x.key,lab:'Lỗi của bạn',q:'<span class="pill a">🎯 Lỗi bạn từng sai</span> Chọn câu đúng:',opts,ans:opts.indexOf(x.r),say:x.r,exp:`<b>${esc(x.r)}</b> ✓<br><span class="xs mut">Bạn từng viết: ${esc(x.w)}</span>${x.i?`<div class="xs" style="margin-top:4px">${esc(String(x.i).slice(0,160))}</div>`:''}`}})}
-const _bd2=buildDay;buildDay=function(d){const l=_bd2(d);try{if(d>1&&!(dInfo(d).rev)){const it=drillItems(2);if(it.length){let at=-1;l.forEach((y,k)=>{if(y.sk==='rev')at=k});it.forEach(y=>{y.sk='rev';y.sec=null});if(at>=0)l.splice(at+1,0,...it)}}}catch(e){}return l};
+const REVIEW_RULES={
+ 'mạo từ a/an/the':['Dùng a/an với danh từ đếm được số ít chưa xác định. Chọn a hay an theo âm đầu. Dùng the khi người nghe biết bạn đang nói về cái nào.','I watched a video. The video was about history.'],
+ 'giới từ':['Học giới từ cùng cả cụm, như depend on, interested in và responsible for.','I’m responsible for editing the videos.'],
+ 'cấu trúc động từ':['Động từ đứng trước quyết định dạng động từ sau. Ví dụ enjoy + V-ing, want + to + V, và can + V nguyên mẫu.','I enjoy editing videos, but I want to write scripts.'],
+ 'thì / chia động từ':['Xác định câu nói về thói quen hay việc đã xảy ra. Với hiện tại đơn, he/she/it thường cần -s/-es. Khi kể một việc đã kết thúc ở thời điểm quá khứ, dùng quá khứ đơn.','She edits videos every day. She edited one yesterday.'],
+ 'từ vựng / diễn đạt':['Ôn cụm từ trong cả câu và để ý những từ đi cùng nhau. Ví dụ tiếng Anh thường dùng make a decision và meet a deadline.','We need to make a decision before Friday.']
+};
+reviewGuide=function(){
+ const topics=mistProf().slice(0,2);
+ if(!topics.length)return '<p class="sm mut">Chưa có lỗi trong Sổ tay. Phần này ôn nhanh bài vừa học.</p>';
+ const theory=topics.map(({t,n,ex})=>{
+  const [rule,example]=REVIEW_RULES[t];
+  return '<details class="hitem"><summary><b>'+esc(t)+'</b> · '+n+' lỗi trong Sổ tay</summary><p class="sm">'+esc(rule)+'</p><p class="en" lang="en">'+esc(example)+'</p>'+(ex?'<p class="sm mut">Ví dụ của bạn: '+esc(ex)+'</p>':'')+'</details>';
+ }).join('');
+ return '<div class="card" style="margin-bottom:14px"><h3>Lý thuyết cần ôn</h3>'+theory+'<a class="sm" href="#notes">Mở Sổ tay lỗi</a></div>';
+};
+personalReviewItems=function(d,limit){
+ const missed=S.dmiss||{}, candidates=new Map();
+ for(const [index,m] of (S.mist||[]).entries()){
+  if(!m||MINOR.has(mCat(m)))continue;
+  const pair=String(m.fix||'').split(/\s*(?:→|->)\s*/);
+  if(pair.length!==2)continue;
+  const [wrong,right]=pair.map(text=>text.trim().replace(/^["“]|["”]$/g,'').trim());
+  if(!wrong||!right||wrong.toLowerCase()===right.toLowerCase())continue;
+  const key='m:'+right.toLowerCase();
+  if(candidates.has(key))continue;
+  const score=Math.min(3,missed[key]||0)*2+Math.max(0,2-index/12)+hashStr(d+'|'+key)/2**32*2;
+  candidates.set(key,{key,wrong,right,issue:m.issue,score});
+ }
+ return [...candidates.values()].sort((a,b)=>b.score-a.score).slice(0,limit).map(({key,wrong,right,issue})=>{
+  const opts=shuf([right,wrong]);
+  return {k:'mcq',key,q:'<span class="pill a">Lỗi trong Sổ tay</span> Chọn cách viết đúng:',opts,ans:opts.indexOf(right),say:right,exp:'<b>'+esc(right)+'</b><br><span class="xs mut">Bạn từng viết: '+esc(wrong)+'</span>'+(issue?'<div class="sm">'+esc(issue)+'</div>':'')};
+ });
+};
 /* chunk helper for translation: split reference into collocation-like chunks */
 function chunksOf(ref){const stop=/^(and|but|so|because|that|which|who|when|while|if|to)$/i;const out=[];ref.replace(/[.?!]$/,'').split(/,\s*/).forEach(seg=>{let cur=[];seg.split(/\s+/).forEach(w=>{if(stop.test(w)&&cur.length){out.push(cur.join(' '));cur=[]}cur.push(w);if(cur.length>=4){out.push(cur.join(' '));cur=[]}});if(cur.length)out.push(cur.join(' '))});return out.filter(c=>c.split(' ').length>=2)}
 /* exercise renderer wrapper: hint ladder + model */
@@ -2572,7 +2640,7 @@ function goIdx(j){const el=document.getElementById('x'+j);if(el){el.scrollIntoVi
 function advance(i){const j=nextIdx(i);if(j>=0){goIdx(j)}else{const nb=document.getElementById('dnb');if(nb&&nb.firstChild)nb.scrollIntoView({behavior:'smooth',block:'center'})}}
  const _rex=rex;
 const hsh=t=>{let h=5381;t=String(t||'');for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;return (h>>>0).toString(36)};
-const akey=x=>x.k+'|'+hsh(x.s?x.s[0]:(x.q||x.prompt||x.key||''));
+const akey=x=>x.k+'|'+hsh(x.key?.startsWith('m:')?x.key:x.s?x.s[0]:(x.q||x.prompt||x.key||''));
 function saveAns(x){try{if(!W.simple||!W.day||!x.res||x.res.ok===false)return;if(['dict','tiles','mcq','trans','write','spq','shadow'].indexOf(x.k)<0)return;S.ans=S.ans||{};const d=W.day;const dd=S.ans[d]=S.ans[d]||{};const a={ok:1};const h=String(x.res.html||'');
  if(x.k==='dict'||x.k==='trans'||x.k==='write'||x.k==='spq'){a.v=x.v||'';a.h=h.slice(0,2500);if(x.res.cls)a.c=x.res.cls}
  if(x.k==='shadow'){a.heard=x.heard||'';a.h=h.slice(0,2500);if(x.res.d)a.d=x.res.d}
